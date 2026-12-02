@@ -1,8 +1,8 @@
 ---
-status: In progress
+status: Done
 spoke: SPOKE-455
 started: 2026-11-30
-finished:
+finished: 2026-12-02
 summary: Port upstream's remaining mobile and Kanban features into the Workbench (phone one-column board, collapsed columns, card paging, swipe details sheet, touch action sheet with copy and Isolate, reveal glow, no refinement on closed tasks, npm patches), deploy 0.17.0 to the fork, then open a full cross-fork PR to brandonnorsworthy/spokes-view from a branch without fork-specific bits.
 ---
 
@@ -257,3 +257,4 @@ One commit per step, plus 0.17.0:
 - **Deploy:** stacks `365cb6c` "spokes: deploy sha-818b923". Git Sync served the new bundle (`index-DQH14Nsn.js`) about 3.5 minutes after the push.
 - **Production check** on `http://kdev3:10060`, with the same scripts pointed at production: the SPOKE-389 regression and every step's check pass, with the same numbers as the local run. On plain HTTP `navigator.clipboard` is absent, so Copy uses the textarea fallback; the toast shows, but the script cannot read the clipboard back.
 - **Fork docs:** the README feature list was rewritten for the Workbench as shipped (it still said "stage" and named a `TypeStageChips.tsx` that does not exist, and had lost the Replay, Tracked and action bullets).
+- **Upstream PR:** [brandonnorsworthy/spokes-view#28](https://github.com/brandonnorsworthy/spokes-view/pull/28) from `ogl33t:workbench` (`9aa8ae8`: README links set back to upstream's, the fork's four plans removed; the gate passes). Mergeable, no triage. The remaining `ogl33t`/`kdev` mentions are in plan files that upstream already has, unchanged.
