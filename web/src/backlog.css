@@ -11,16 +11,6 @@
   font-size: var(--fs-sm);
   min-width: 0;
 }
-.bl-path {
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-.bl-crumbs strong {
-  white-space: nowrap;
-}
 .bl-count {
   font-family: var(--font-mono);
   font-size: 11px;

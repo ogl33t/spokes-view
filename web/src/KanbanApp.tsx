@@ -10,6 +10,7 @@ import {
 } from "react";
 import { branchProgress, DetailPanel } from "./DetailPanel";
 import { FindBox } from "./FindBox";
+import { HeaderCrumbs } from "./HeaderCrumbs";
 import { backlogUrl } from "./backlog";
 import { clock, isEpic, markers, spokeId, typeOf } from "./format";
 import {
@@ -357,11 +358,13 @@ export function KanbanApp({ server, rootId }: Props): ReactElement {
       main={
         <>
           <div className="kb-bar">
-            <span className="kb-crumbs">
-              {data?.path.map((c) => c.title).join(" / ")}
-              {data && data.path.length > 0 ? " / " : ""}
-              <strong>{rootTitle}</strong>
-            </span>
+            <HeaderCrumbs
+              className="kb-crumbs"
+              server={server}
+              path={data?.path ?? []}
+              current={rootTitle}
+              to={{ view: "kanban", shown, nextOnly, group }}
+            />
             <span className="kb-group-label">Group by</span>
             <div className="seg" role="group" aria-label="Group by">
               {GROUPS.map((g) => (
