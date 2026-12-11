@@ -58,7 +58,7 @@ function withBreaks<T extends RootContent>(children: T[]): (T | PhrasingContent)
   return children.flatMap((child): (T | PhrasingContent)[] => {
     if (child.type !== "text") return [child];
     return child.value
-      .split("\n")
+      .split(/\r\n?|\n/)
       .flatMap((value, i): PhrasingContent[] => [
         ...(i > 0 ? [{ type: "break" as const }] : []),
         ...(value ? [{ type: "text" as const, value }] : []),

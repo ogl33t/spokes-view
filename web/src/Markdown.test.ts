@@ -56,6 +56,14 @@ describe("Markdown notes", () => {
     expect(html).toContain("go");
   });
 
+  it("follows no link within the note, so the page's URL stays", () => {
+    const html = render("see[^1] and [here](#there)\n\n[^1]: the detail");
+    expect(html).not.toContain("<a");
+    expect(html).not.toContain("↩");
+    expect(html).toContain("here");
+    expect(html).toContain("the detail");
+  });
+
   it("shows raw HTML as text, so nothing in it runs", () => {
     const html = render(
       '<script>alert(1)</script>\n\nhi <img src=x onerror="alert(2)"> there\n\nuse <id> here',
@@ -82,6 +90,7 @@ describe("Markdown notes", () => {
   it("keeps the line breaks the writer typed", () => {
     expect(render("first\nsecond")).toBe("<p>first<br/>\nsecond</p>");
     expect(render("- item\n  more")).toContain("item<br/>\nmore");
+    expect(render("x\rSpec: y")).toContain("x<br/>\n<strong>Spec:</strong> y");
   });
 
   it("bolds the Spec, Decision, Acceptance and Evidence labels that start a line", () => {

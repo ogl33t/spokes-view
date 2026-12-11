@@ -7,9 +7,11 @@ import { remarkNotes } from "./remarkNotes";
 const PLUGINS: Options["remarkPlugins"] = [[remarkGfm, { singleTilde: false }], remarkNotes];
 
 const COMPONENTS: Components = {
-  // A link whose address was refused (a script URL) is just its words.
+  // A link whose address was refused (a script URL) is just its words. So is a link within
+  // the note (a footnote's number): following it would change the page's URL, and the panel
+  // and reader hold the same note. A footnote's "back" arrow is nothing without its link.
   a: ({ href, title, children }) =>
-    href ? (
+    href?.startsWith("#user-content-fnref") ? null : href && !href.startsWith("#") ? (
       <a href={href} title={title} target="_blank" rel="noopener noreferrer">
         {children}
       </a>
