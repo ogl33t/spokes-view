@@ -31,6 +31,7 @@ import {
 } from "./format";
 import { FindBox } from "./FindBox";
 import type { MenuVia } from "./Graph";
+import { HeaderCrumbs } from "./HeaderCrumbs";
 import { kanbanUrl } from "./kanban";
 import { trackedUrl } from "./tracked";
 import { nextOnlyKeep } from "./nextOnly";
@@ -230,15 +231,15 @@ export function BacklogApp({ server, rootId }: Props): ReactElement {
     );
   }
 
-  const crumbs = data?.path ?? [];
   const main = (
     <>
       <div className="bl-crumbs">
-        <span className="bl-path">
-          {crumbs.map((c) => c.title).join(" / ")}
-          {crumbs.length > 0 ? " /" : ""}
-        </span>
-        <strong>{rootNode?.title ?? spokeId(rootId)}</strong>
+        <HeaderCrumbs
+          server={server}
+          path={data?.path ?? []}
+          current={rootNode?.title ?? spokeId(rootId)}
+          to={{ view: "backlog", shown, nextOnly, filter }}
+        />
         {data && (
           <span className="bl-count mono">
             {filtering

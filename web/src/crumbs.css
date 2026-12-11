@@ -1,0 +1,47 @@
+/* ---- header breadcrumb (backlog and board) ---- */
+/* One line: long titles each ellipsize, so every ancestor stays clickable. On a phone they
+   keep a readable width and the path scrolls sideways. The padding keeps the focus ring from
+   being clipped. */
+nav.head-crumbs {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  min-width: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.head-crumbs > a,
+.head-crumbs > strong {
+  min-width: 2.5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* ancestors give up room before the current title does */
+.head-crumbs > a {
+  flex: 0 4 auto;
+  color: var(--muted);
+  text-decoration: none;
+}
+.head-crumbs > strong {
+  flex: 0 1 auto;
+}
+.head-crumbs > a:hover,
+.head-crumbs > a:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.head-crumb-sep {
+  flex: none;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .head-crumbs > a,
+  .head-crumbs > strong {
+    flex: none;
+    max-width: 9rem;
+  }
+}
