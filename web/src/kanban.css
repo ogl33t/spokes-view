@@ -172,8 +172,9 @@
 .card:hover {
   background: var(--bg-hover);
 }
-.card:focus-visible,
-.card[aria-current="true"] {
+/* The card's button draws its focus and selected ring around the whole card. */
+.card:has(> .card-open:focus-visible),
+.card:has(> .card-open[aria-current="true"]) {
   outline: 2px solid var(--accent);
   outline-offset: 0;
 }
@@ -194,12 +195,60 @@
 .card.deferred {
   opacity: 0.6;
 }
+.card-open {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.card-open:focus-visible {
+  outline: none;
+}
+/* One line. When the path is too long, short titles stay whole and the long ones share what is
+   left, each ellipsized, so every ancestor stays clickable. The side padding and the crumbs'
+   matching negative margin make room for a focus ring without moving text. */
 .card-path {
+  display: flex;
+  margin: 0 -2px;
+  padding: 0 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
   font-size: var(--fs-xs);
   color: var(--muted);
+}
+.card-crumb {
+  /* equal shares from zero, capped at the title's own width */
+  flex: 1 1 0;
+  max-width: max-content;
+  min-width: 2.5ch;
+  margin: 0 -2px;
+  padding: 0 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  cursor: pointer;
+}
+.card-crumb:hover,
+.card-crumb:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.card-crumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.card-path-sep {
+  flex: none;
+  white-space: pre;
 }
 .card-title {
   font-size: 14px;

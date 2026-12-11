@@ -8,10 +8,10 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { branchProgress, DetailPanel } from "./DetailPanel";
+import { DetailPanel } from "./DetailPanel";
 import { FindBox } from "./FindBox";
 import { backlogUrl } from "./backlog";
-import { clock, isEpic, markers, spokeId, typeOf } from "./format";
+import { clock, spokeId } from "./format";
 import {
   buildBoard,
   CARD_PAGE,
@@ -19,7 +19,6 @@ import {
   COLUMN_PARAM,
   initialColumn,
   kanbanUrl,
-  type Card,
   type Column,
   type Grouping,
   groupingFrom,
@@ -30,12 +29,12 @@ import { trackedUrl } from "./tracked";
 import { nextOnlyKeep } from "./nextOnly";
 import type { MenuVia } from "./Graph";
 import { Icon } from "./Icon";
-import { linkActions, NodeActions, useNodeMenu } from "./NodeActions";
+import { KanbanCard } from "./KanbanCard";
+import { linkActions, NodeActions } from "./NodeActions";
 import { revealNode } from "./reveal";
 import { Shell, useIsPhone } from "./Shell";
 import { togglesForHit } from "./searchQuery";
 import { NODE_PARAM, replaceQuery, treeUrl } from "./urlState";
-import { TypeChip } from "./TypeRefinementChips";
 import { ROOT_ID } from "./treeStore";
 import type { SearchHit, Shown, TreeResponse, ViewNode } from "./types";
 import { useAreas } from "./useAreas";
@@ -549,69 +548,6 @@ function BoardColumn({
         </button>
       )}
     </section>
-  );
-}
-
-function KanbanCard({
-  card,
-  today,
-  kids,
-  selected,
-  onOpen,
-  onMenu,
-}: {
-  card: Card;
-  today: string;
-  kids: ViewNode[];
-  selected: boolean;
-  onOpen: (id: number) => void;
-  /** A long-press or right-click on the card, at a point in viewport pixels. */
-  onMenu: (x: number, y: number, via: MenuVia) => void;
-}): ReactElement {
-  const menu = useNodeMenu(onMenu);
-  const n = card.node;
-  const ms = markers(n, today);
-  const prio = n.effective_priority;
-  const type = typeOf(n);
-  const progress = branchProgress(n, kids);
-  return (
-    <button
-      type="button"
-      className={`card ${n.deferred ? "deferred" : ""} ${isEpic(n) ? "epic" : ""}`}
-      data-status={n.status}
-      data-node-id={n.id}
-      aria-current={selected ? "true" : undefined}
-      onClick={() => onOpen(n.id)}
-      {...menu}
-    >
-      {card.path.length > 0 && (
-        <span className="card-path">{card.path.map((p) => p.title).join(" / ")}</span>
-      )}
-      <span className="card-title">{n.title}</span>
-      <span className="card-meta">
-        <span className="mono">{spokeId(n.id)}</span>
-        {n.kind === "area" && <span className="chip">area</span>}
-        {type !== null && <TypeChip type={type} />}
-        {prio !== null && (
-          <span className={`chip prio-chip p${prio}`} title={`Priority ${prio}`}>
-            P{prio}
-          </span>
-        )}
-        {ms.map((m) => (
-          <span key={m.key} className={`marker ${m.cls}`} title={m.title}>
-            {m.glyph}
-          </span>
-        ))}
-        {progress && progress.total > 0 && (
-          <span className="card-progress mono" title="Children done">
-            <span className="card-bar" aria-hidden="true">
-              <span style={{ width: `${(progress.done / progress.total) * 100}%` }} />
-            </span>
-            {progress.done}/{progress.total}
-          </span>
-        )}
-      </span>
-    </button>
   );
 }
 
