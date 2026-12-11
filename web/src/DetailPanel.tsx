@@ -11,6 +11,7 @@ import {
 } from "./format";
 import type { NodeResponse, ViewNode } from "./types";
 import { Icon } from "./Icon";
+import { Markdown } from "./Markdown";
 import { openNotesReader } from "./readerHistory";
 import { useIsPhone } from "./Shell";
 import { useSheetSnap, type SheetGrip } from "./useSheetSnap";
@@ -395,7 +396,9 @@ export function NodeDetails(props: DetailsProps): ReactElement {
           {detail.loading && !detail.data ? (
             <p className="muted">Loading…</p>
           ) : notes ? (
-            <pre className="notes">{notes}</pre>
+            <div className="notes markdown">
+              <Markdown text={notes} />
+            </div>
           ) : (
             <p className="muted">No notes.</p>
           )}

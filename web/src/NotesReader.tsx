@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { ApiError, fetchNode } from "./api";
 import { focusables, trapTarget } from "./BottomSheet";
 import { spokeId } from "./format";
+import { Markdown } from "./Markdown";
 import { closeNotesReader, takeOpener, useNotesReaderId } from "./readerHistory";
 import type { NodeResponse } from "./types";
 
@@ -61,7 +62,9 @@ export function ReaderContent({ id, titleId, loaded, onClose }: ReaderContentPro
             <section aria-label="Notes">
               <h3>Notes</h3>
               {node.notes ? (
-                <pre className="reader-text">{node.notes}</pre>
+                <div className="reader-notes markdown">
+                  <Markdown text={node.notes} />
+                </div>
               ) : (
                 <p className="muted">No notes.</p>
               )}

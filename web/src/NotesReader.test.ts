@@ -162,8 +162,8 @@ describe("ReaderContent", () => {
     expect(html).toContain("SPOKE-870");
     expect(html).toContain('aria-label="Close notes"');
     expect(html).toContain("my &lt;own&gt; words");
-    expect(html).toContain("line 0\n");
-    expect(html).toContain("line 199</pre>");
+    expect(html).toContain("line 0<br/>");
+    expect(html).toContain("line 199</p>");
     expect(html.indexOf("<h3>Source</h3>")).toBeLessThan(html.indexOf("<h3>Notes</h3>"));
   });
 

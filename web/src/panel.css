@@ -342,9 +342,7 @@ button.dp-next:focus-visible {
   margin: 1.1rem 0 0.35rem;
 }
 .notes {
-  white-space: pre-wrap;
   word-break: break-word;
-  font-family: inherit;
   background: var(--bg-3);
   border-radius: var(--r-surface);
   padding: 0.6rem 0.75rem;
@@ -614,6 +612,108 @@ a.btn {
 .reader-source {
   padding-left: var(--sp-3);
   border-left: 3px solid var(--accent);
+}
+.reader-notes {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+/* ---- notes as Markdown, in the panel and the reader ----
+   The element selectors carry `div.` to win over the panel's and reader's own heading
+   rules, which are for their section titles. */
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(p, ul, ol, pre, blockquote, .md-table) {
+  margin: 0 0 0.7em;
+}
+div.markdown :is(h1, h2, h3, h4, h5, h6) {
+  display: block;
+  margin: 1.1em 0 0.4em;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+div.markdown h1 {
+  font-size: 1.3em;
+}
+div.markdown h2 {
+  font-size: 1.15em;
+}
+div.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.markdown li > :is(ul, ol, p) {
+  margin-bottom: 0;
+}
+.markdown .task-list-item {
+  list-style: none;
+}
+.markdown .task-list-item input {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
+}
+.markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+}
+.markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  line-height: 1.5;
+}
+.markdown pre code {
+  white-space: pre;
+  overflow-wrap: normal;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.markdown blockquote {
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.markdown table {
+  border-collapse: collapse;
+}
+.markdown :is(th, td) {
+  padding: 0.25em 0.6em;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  /* Columns keep whole words; a wide table scrolls instead. */
+  overflow-wrap: normal;
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 @media (max-width: 760px) {
   .reader-backdrop {
