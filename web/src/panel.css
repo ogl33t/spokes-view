@@ -627,7 +627,8 @@ a.btn {
 .markdown > :last-child {
   margin-bottom: 0;
 }
-.markdown :is(p, ul, ol, pre, blockquote, .md-table) {
+/* :where keeps this the weakest rule, so a list item can drop the gap. */
+.markdown :where(p, ul, ol, pre, blockquote, .md-table) {
   margin: 0 0 0.7em;
 }
 div.markdown :is(h1, h2, h3, h4, h5, h6) {
@@ -710,6 +711,7 @@ div.markdown > :first-child {
   vertical-align: top;
   /* Columns keep whole words; a wide table scrolls instead. */
   overflow-wrap: normal;
+  word-break: normal;
 }
 .markdown hr {
   border: 0;
