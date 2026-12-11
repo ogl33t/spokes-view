@@ -46,9 +46,18 @@ export function readerCloseStep(href: string, state: unknown): CloseStep {
   return { kind: "replace", url: url.toString() };
 }
 
-/** Opens the reader on node `id`, as a new history entry. */
-export function openNotesReader(id: number): void {
+/** The control that last opened the reader, for focus to return to when it closes. */
+let opener: HTMLElement | null = null;
+/** A Back is under way; a second close before it lands would go back a page too far. */
+let closing = false;
+
+/**
+ * Opens the reader on node `id`, as a new history entry. `from` is the control that opened
+ * it: some browsers do not focus a button on click, so focus cannot be read off the page.
+ */
+export function openNotesReader(id: number, from?: HTMLElement): void {
   if (notesFrom(window.location.search) === id) return;
+  opener = from ?? null;
   window.history.pushState(
     pushedState(window.history.state),
     "",
@@ -59,13 +68,29 @@ export function openNotesReader(id: number): void {
 
 /** Closes the reader: Back over the entry it pushed, or the URL rewritten without it. */
 export function closeNotesReader(): void {
+  if (closing) return;
   const step = readerCloseStep(window.location.href, window.history.state);
   if (step.kind === "back") {
+    closing = true;
+    window.addEventListener(
+      "popstate",
+      () => {
+        closing = false;
+      },
+      { once: true },
+    );
     window.history.back();
     return;
   }
   window.history.replaceState(window.history.state, "", step.url);
   window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
+/** The control that opened the reader, once; null when it was opened from the URL. */
+export function takeOpener(): HTMLElement | null {
+  const from = opener;
+  opener = null;
+  return from;
 }
 
 function subscribe(onChange: () => void): () => void {

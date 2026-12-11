@@ -1,8 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReaderContent } from "./NotesReader";
-import { pushedByReader, pushedState, readerCloseStep, readerOpenUrl } from "./readerHistory";
+import {
+  closeNotesReader,
+  openNotesReader,
+  pushedByReader,
+  pushedState,
+  readerCloseStep,
+  readerOpenUrl,
+  takeOpener,
+} from "./readerHistory";
 import type { NodeResponse } from "./types";
 
 const page = "http://view.test/backlog?server=home&root=869&q=notes";
@@ -35,6 +43,92 @@ describe("notes reader history", () => {
 
   it("closes a shared link by rewriting the URL without it", () => {
     expect(readerCloseStep(readerOpenUrl(page, 870), null)).toEqual({ kind: "replace", url: page });
+  });
+});
+
+/** A window with just enough history for the reader: Back lands later, as in a browser. */
+function fakeWindow(href: string) {
+  const entries: { href: string; state: unknown }[] = [{ href, state: null }];
+  let at = 0;
+  const current = () => entries[at] ?? { href, state: null };
+  const listeners = new Map<string, Set<() => void>>();
+  const fire = (type: string) => {
+    for (const l of [...(listeners.get(type) ?? [])]) l();
+  };
+  const win = {
+    location: {
+      get href() {
+        return current().href;
+      },
+      get search() {
+        return new URL(current().href).search;
+      },
+    },
+    history: {
+      get state() {
+        return current().state;
+      },
+      pushState(state: unknown, _: string, url: string) {
+        entries.splice(at + 1, entries.length, { href: url, state });
+        at += 1;
+      },
+      replaceState(state: unknown, _: string, url: string) {
+        entries[at] = { href: url, state };
+      },
+      back: vi.fn(() => {
+        setTimeout(() => {
+          at = Math.max(0, at - 1);
+          fire("popstate");
+        }, 0);
+      }),
+    },
+    addEventListener(type: string, l: () => void, opts?: { once?: boolean }) {
+      const set = listeners.get(type) ?? new Set();
+      const wrapped = opts?.once
+        ? () => {
+            set.delete(wrapped);
+            l();
+          }
+        : l;
+      set.add(wrapped);
+      listeners.set(type, set);
+    },
+    removeEventListener() {},
+    dispatchEvent(e: Event) {
+      fire(e.type);
+      return true;
+    },
+  };
+  vi.stubGlobal("window", win);
+  return win;
+}
+
+describe("opening and closing the reader", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("goes Back once however fast it is closed twice", async () => {
+    const win = fakeWindow(page);
+    openNotesReader(870);
+    expect(win.location.search).toContain("notes=870");
+    closeNotesReader();
+    closeNotesReader();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(win.history.back).toHaveBeenCalledTimes(1);
+    expect(win.location.href).toBe(page);
+    // Once Back has landed, the reader opens and closes again as normal.
+    openNotesReader(870);
+    closeNotesReader();
+    expect(win.history.back).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands focus back to the control that opened it, once", () => {
+    fakeWindow(page);
+    const button = { tag: "expand" } as unknown as HTMLElement;
+    openNotesReader(870, button);
+    expect(takeOpener()).toBe(button);
+    expect(takeOpener()).toBeNull();
   });
 });
 

@@ -385,7 +385,7 @@ export function NodeDetails(props: DetailsProps): ReactElement {
                 className="btn dp-expand"
                 aria-label="Expand notes"
                 title="Read the notes in a larger view"
-                onClick={() => openNotesReader(n.id)}
+                onClick={(e) => openNotesReader(n.id, e.currentTarget)}
               >
                 <Icon name="enlarge" />
                 Expand

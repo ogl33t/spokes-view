@@ -5,13 +5,14 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
   type ReactElement,
 } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, fetchNode } from "./api";
 import { focusables, trapTarget } from "./BottomSheet";
 import { spokeId } from "./format";
-import { closeNotesReader, useNotesReaderId } from "./readerHistory";
+import { closeNotesReader, takeOpener, useNotesReaderId } from "./readerHistory";
 import type { NodeResponse } from "./types";
 
 /** The reader shows a node whatever the page's Show switches hide. */
@@ -107,7 +108,8 @@ function ReaderDialog({ server, id }: { server: string; id: number }): ReactElem
 
   // Opening moves focus into the reader (so its keys are its own); closing returns it.
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = takeOpener() ?? active;
     dialog.current?.focus();
     return () => {
       if (opener?.isConnected) opener.focus();
@@ -133,12 +135,19 @@ function ReaderDialog({ server, id }: { server: string; id: number }): ReactElem
     }
   };
 
+  // Only a click that starts and ends on the backdrop closes it, not a text selection
+  // dragged out of the reader (its click lands on the backdrop too).
+  const downOnBackdrop = useRef(false);
+  const onBackdropDown = (e: PointerEvent<HTMLDivElement>) => {
+    downOnBackdrop.current = e.target === e.currentTarget;
+  };
   const onBackdrop = (e: MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) closeNotesReader();
+    if (downOnBackdrop.current && e.target === e.currentTarget) closeNotesReader();
+    downOnBackdrop.current = false;
   };
 
   return createPortal(
-    <div className="reader-backdrop" onClick={onBackdrop}>
+    <div className="reader-backdrop" onPointerDown={onBackdropDown} onClick={onBackdrop}>
       <div
         ref={dialog}
         className="reader"
