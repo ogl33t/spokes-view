@@ -5,6 +5,8 @@ import {
   isolateUrl,
   nextFrom,
   nodeFrom,
+  notesFrom,
+  withNotes,
   nodeTreeUrl,
   shownFrom,
   withFilter,
@@ -125,5 +127,23 @@ describe("links to the tree", () => {
   });
   it("isolates a node's branch", () => {
     expect(isolateUrl("My Home", 96)).toBe("/?server=My+Home&node=96&isolate=96");
+  });
+});
+
+describe("notes reader in the URL", () => {
+  it("reads the node id, with or without the SPOKE- prefix", () => {
+    expect(notesFrom("?server=home&notes=870")).toBe(870);
+    expect(notesFrom("?notes=SPOKE-12")).toBe(12);
+    expect(notesFrom("?server=home")).toBeNull();
+    expect(notesFrom("?notes=abc")).toBeNull();
+    expect(notesFrom("?notes=0")).toBeNull();
+  });
+
+  it("writes it, and removes it when closed", () => {
+    const q = new URLSearchParams("server=home&q=x");
+    withNotes(q, 870);
+    expect(q.toString()).toBe("server=home&q=x&notes=870");
+    withNotes(q, null);
+    expect(q.toString()).toBe("server=home&q=x");
   });
 });

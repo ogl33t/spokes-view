@@ -11,6 +11,7 @@ import {
 } from "./format";
 import type { NodeResponse, ViewNode } from "./types";
 import { Icon } from "./Icon";
+import { openNotesReader } from "./readerHistory";
 import { useIsPhone } from "./Shell";
 import { useSheetSnap, type SheetGrip } from "./useSheetSnap";
 import { RefinementChip, TypeChip } from "./TypeRefinementChips";
@@ -376,7 +377,21 @@ export function NodeDetails(props: DetailsProps): ReactElement {
               <pre className="source">{source}</pre>
             </section>
           )}
-          <h3>Notes</h3>
+          <div className="dp-notes-head">
+            <h3>Notes</h3>
+            {notes && (
+              <button
+                type="button"
+                className="btn dp-expand"
+                aria-label="Expand notes"
+                title="Read the notes in a larger view"
+                onClick={() => openNotesReader(n.id)}
+              >
+                <Icon name="enlarge" />
+                Expand
+              </button>
+            )}
+          </div>
           {detail.loading && !detail.data ? (
             <p className="muted">Loading…</p>
           ) : notes ? (

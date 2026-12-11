@@ -350,8 +350,21 @@ button.dp-next:focus-visible {
   padding: 0.6rem 0.75rem;
   margin: 0;
   font-size: 0.9rem;
-  max-height: 22rem;
-  overflow: auto;
+}
+.dp-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 1.1rem 0 0.35rem;
+}
+.details .dp-notes-head h3 {
+  margin: 0;
+}
+.dp-expand {
+  min-height: 28px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-xs);
 }
 .source {
   white-space: pre-wrap;
@@ -523,5 +536,105 @@ a.btn {
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .detail-panel {
     transition: none;
+  }
+}
+
+/* ---- notes reader: a large view of one node's notes, over the page ---- */
+.reader-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  background: rgb(0 0 0 / 0.5);
+}
+.reader {
+  /* About 75 characters a line, plus the side padding. */
+  width: min(100%, calc(75ch + 2 * var(--sp-6)));
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: var(--fs-md);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sheet);
+  box-shadow: var(--lift);
+}
+.reader:focus {
+  outline: none;
+}
+.reader-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-6);
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+}
+.reader-heading {
+  min-width: 0;
+}
+.reader-id {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.reader-title {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.reader-head .close {
+  flex: none;
+}
+.reader-body {
+  padding: var(--sp-2) var(--sp-6) var(--sp-6);
+}
+.reader-body h3 {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: var(--sp-5) 0 var(--sp-2);
+}
+.reader-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.6;
+}
+.reader-source {
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--accent);
+}
+@media (max-width: 760px) {
+  .reader-backdrop {
+    padding: 0;
+  }
+  .reader {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .reader-head,
+  .reader-body {
+    padding-left: var(--sp-4);
+    padding-right: var(--sp-4);
+  }
+  .reader-head {
+    padding-top: calc(var(--sp-3) + env(safe-area-inset-top));
+  }
+  .reader-body {
+    padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
   }
 }

@@ -37,6 +37,7 @@ import { trackedUrl } from "./tracked";
 import { nextOnlyKeep } from "./nextOnly";
 import { revealNode } from "./reveal";
 import { linkActions, NodeActions, useNodeMenu } from "./NodeActions";
+import { NotesReader } from "./NotesReader";
 import { Shell } from "./Shell";
 import type { SidebarArea } from "./Sidebar";
 import { ROOT_ID } from "./treeStore";
@@ -233,6 +234,7 @@ export function BacklogApp({ server, rootId }: Props): ReactElement {
 
   const main = (
     <>
+      <NotesReader server={server} />
       <div className="bl-crumbs">
         <HeaderCrumbs
           server={server}

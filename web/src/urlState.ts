@@ -77,6 +77,23 @@ export function nodeFrom(search: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** URL parameter that names the node whose notes the reader shows (`notes=<id>`). */
+export const NOTES_PARAM = "notes";
+
+/** The reader's node id from a query string, or null when absent or invalid. */
+export function notesFrom(search: string): number | null {
+  const raw = new URLSearchParams(search).get(NOTES_PARAM);
+  if (raw === null) return null;
+  const id = Number(raw.replace(/^SPOKE-/i, ""));
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Writes `id` into `params` as `notes=<id>`, removed when null. */
+export function withNotes(params: URLSearchParams, id: number | null): void {
+  if (id !== null) params.set(NOTES_PARAM, String(id));
+  else params.delete(NOTES_PARAM);
+}
+
 /** URL parameter that names the node the tree page is isolated on. */
 export const ISOLATE_PARAM = "isolate";
 

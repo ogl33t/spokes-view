@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -58,7 +60,11 @@ const kids = [
   node({ id: 13, parent: 10, title: "Release", status: "open" }),
 ];
 
-function detailOf(n: ViewNode, source?: string | null): DetailState {
+function detailOf(
+  n: ViewNode,
+  source?: string | null,
+  notes: string | null = "Some notes",
+): DetailState {
   return {
     id: n.id,
     etag: null,
@@ -70,7 +76,7 @@ function detailOf(n: ViewNode, source?: string | null): DetailState {
       time_zone: "UTC",
       today: "2026-11-24",
       path: [{ id: 2, title: "Work" }],
-      node: { ...n, notes: "Some notes", source },
+      node: { ...n, notes, source },
       events: [{ id: 1, at: "2026-11-03T10:00:00Z", agent: "a", type: "created", detail: null }],
     },
   };
@@ -146,6 +152,28 @@ describe("DetailPanel", () => {
       expect(html).not.toContain("Source");
       expect(html).not.toContain("own words");
     }
+  });
+
+  it("offers an Expand control on the Notes heading when the node has notes", () => {
+    const html = render();
+    expect(html).toContain('aria-label="Expand notes"');
+    expect(html.indexOf("<h3>Notes</h3>")).toBeLessThan(html.indexOf("Expand notes"));
+    expect(html.indexOf("Expand notes")).toBeLessThan(html.indexOf("Some notes"));
+  });
+
+  it("shows no Expand control when the node has no notes", () => {
+    for (const notes of [null, ""]) {
+      const html = render({ detail: detailOf(parent, null, notes) });
+      expect(html).toContain("No notes.");
+      expect(html).not.toContain("Expand notes");
+    }
+  });
+
+  it("lets the panel's notes flow at full length, with no height cap", () => {
+    const css = readFileSync(new URL("./panel.css", import.meta.url), "utf8");
+    const rule = /\n\.notes \{([^}]*)\}/.exec(css)?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).not.toMatch(/max-height|overflow/);
   });
 
   it("offers Show in tree when there is no focus handler", () => {

@@ -35,6 +35,7 @@ import { buildReplay, changes, describeStep, storeAt, type Replay } from "./repl
 import { ReplayBar, scopeLabel, type Speed } from "./ReplayBar";
 import { togglesForHit } from "./searchQuery";
 import { isolateFrom, NODE_PARAM, nodeFrom, replaceQuery, treeUrl, withIsolate } from "./urlState";
+import { NotesReader } from "./NotesReader";
 import { Shell, useIsPhone } from "./Shell";
 import type { SidebarArea } from "./Sidebar";
 import {
@@ -1019,6 +1020,7 @@ export function App(): ReactElement {
 
   const main = (
     <>
+      <NotesReader server={server} />
       <div className={`tree-bar ${isoNode && replay === null ? "isolating" : ""}`}>
         <span className="tree-crumb">{root?.title ?? "To do"}</span>
         {isoNode && replay === null && (

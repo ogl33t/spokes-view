@@ -33,6 +33,7 @@ import { Icon } from "./Icon";
 import { KanbanCard } from "./KanbanCard";
 import { linkActions, NodeActions } from "./NodeActions";
 import { revealNode } from "./reveal";
+import { NotesReader } from "./NotesReader";
 import { Shell, useIsPhone } from "./Shell";
 import { togglesForHit } from "./searchQuery";
 import { NODE_PARAM, replaceQuery, treeUrl } from "./urlState";
@@ -356,6 +357,7 @@ export function KanbanApp({ server, rootId }: Props): ReactElement {
       panel={panel}
       main={
         <>
+          <NotesReader server={server} />
           <div className="kb-bar">
             <HeaderCrumbs
               className="kb-crumbs"

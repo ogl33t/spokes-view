@@ -44,6 +44,8 @@ const PATHS = {
   ),
   expand: <path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />,
   collapse: <path d="M8 2v4M8 10v4M5 3l3 3 3-3M5 13l3-3 3 3M2 8h12" />,
+  // Arrows out to two corners: open something in a larger view.
+  enlarge: <path d="M9.5 2H14v4.5M14 2 9 7M6.5 14H2V9.5M2 14l5-5" />,
   // A chevron against a bar: shrink a column to its edge, and the mirror to bring it back.
   fold: <path d="M11 4 7 8l4 4M4 3v10" />,
   unfold: <path d="M5 4l4 4-4 4M12 3v10" />,
