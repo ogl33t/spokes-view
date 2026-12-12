@@ -189,4 +189,7 @@ Release process: push to `main`, wait for green, then tag that commit `vX.Y.Z` w
 | `web/src/TypeRefinementChips.tsx` | Type and refinement chips for Backlog rows, Kanban cards and details |
 | `web/src/TypeIcon.tsx` | Inline SVG icon per type (bug, feature, chore, idea, epic) |
 | `web/src/palette.test.ts` | Checks the refinement colours meet 4.5:1 and the area colours 3:1 (their ink 4.5:1) in both themes |
+| `web/public/favicon.svg`, `web/public/favicon-32.png` | The tab icon: the logo mark redrawn for 16-32px, and its 32px PNG fallback |
+| `web/scripts/render-icons.mjs` | `npm run icons`: renders the committed PNG icons from their SVGs with Playwright's Chromium (`npx playwright install chromium`, or `CHROME=<path>`); rerunning reproduces them |
+| `web/src/favicon.test.ts` | Checks the tab icon at 16px: nodes 3px across, spokes 1px wide, strokes 3:1 on light and dark tab strips, the PNG fallback linked |
 | `web/src/format.ts`, `web/src/api.ts`, `web/src/types.ts` | Formatting and markers, the API client, API types |

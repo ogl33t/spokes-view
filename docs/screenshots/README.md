@@ -26,3 +26,5 @@ docker rm -f spokes-demo spokes-view-demo && docker volume rm spokes-demo-data &
 ```
 
 The images in this repo were taken with Spokes 0.34.0 and Spokes View 0.17.1 (the build with the logo mark) at 1600×1000, dark theme. The Spokes repo carries copies of `tree.webp` and `kanban-status.webp`.
+
+`favicon-sizes.png` compares the full-mark favicon with the small-size one (SPOKE-872) at 16, 32 and 64px on a white and a `#202227` tab strip, with the 16px and 32px renders enlarged pixel for pixel. It was rendered with the helpers in `web/scripts/render-icons.mjs`.
