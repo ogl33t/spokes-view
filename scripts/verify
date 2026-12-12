@@ -162,23 +162,35 @@ check_open() {
 }
 
 # launch <port> <log> VAR=value...: starts the binary and waits for /health.
+# The port must be free first, and the process started here must be the one that
+# answers: otherwise the checks would run against whatever already held the port.
 launch() {
-  local port="$1" log="$2"
+  local port="$1" log="$2" pid
   shift 2
+  if curl -sS -o /dev/null --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null; then
+    echo "port $port is already in use; stop what is listening there or set VERIFY_PORT"
+    exit 1
+  fi
   env -i PATH="$PATH" HOME="$HOME" SPOKES_VIEW_BIND="127.0.0.1:$port" \
     SPOKES_VIEW_SERVERS="Stub=http://127.0.0.1:9" "$@" \
     target/debug/spokes-view >"$log" 2>&1 &
-  pids+=("$!")
+  pid="$!"
+  pids+=("$pid")
   local tries=0
   until curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/health" 2>/dev/null; do
     tries=$((tries + 1))
-    if [ "$tries" -gt 50 ] || ! kill -0 "${pids[${#pids[@]} - 1]}" 2>/dev/null; then
+    if [ "$tries" -gt 50 ] || ! kill -0 "$pid" 2>/dev/null; then
       echo "spokes-view did not start on port $port:"
       cat "$log"
       exit 1
     fi
     sleep 0.2
   done
+  if ! kill -0 "$pid" 2>/dev/null || ! grep -q "spokes-view listening" "$log"; then
+    echo "something else answers on port $port; the build under test did not start:"
+    cat "$log"
+    exit 1
+  fi
 }
 
 # refuses "<what>" "<message>" VAR=value...: the binary must exit non-zero saying <message>.
