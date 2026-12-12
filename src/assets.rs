@@ -75,8 +75,19 @@ fn mime(path: &str) -> &'static str {
         "png" => "image/png",
         "ico" => "image/x-icon",
         "json" | "map" => "application/json",
+        "webmanifest" => "application/manifest+json",
         "woff2" => "font/woff2",
         "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mime;
+
+    #[test]
+    fn serves_the_web_manifest_as_a_manifest() {
+        assert_eq!(mime("manifest.webmanifest"), "application/manifest+json");
     }
 }

@@ -15,7 +15,13 @@ import { fileURLToPath } from "node:url";
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 
 /** Each PNG: its SVG source in public/, its size in pixels, and where it goes in public/. */
-export const TARGETS = [{ svg: "favicon.svg", size: 32, png: "favicon-32.png" }];
+export const TARGETS = [
+  { svg: "favicon.svg", size: 32, png: "favicon-32.png" },
+  { svg: "icon.svg", size: 180, png: "apple-touch-icon.png" },
+  { svg: "icon.svg", size: 192, png: "icon-192.png" },
+  { svg: "icon.svg", size: 512, png: "icon-512.png" },
+  { svg: "icon-maskable.svg", size: 512, png: "icon-maskable-512.png" },
+];
 
 /** The newest Chromium in Playwright's cache (macOS or Linux), unless CHROME names one. */
 export function findChromium() {
