@@ -81,8 +81,12 @@ export async function withChromium(use) {
     await page("Page.enable");
     return await use({ shoot: (html, width, height) => shoot(page, browser, html, width, height) });
   } finally {
-    chrome.kill();
-    await new Promise((resolve) => chrome.once("exit", resolve));
+    const exited = chrome.exitCode !== null || chrome.signalCode !== null;
+    if (!exited) {
+      const exit = new Promise((resolve) => chrome.once("exit", resolve));
+      chrome.kill();
+      await exit;
+    }
     rmSync(profile, { recursive: true, force: true });
   }
 }
@@ -136,6 +140,10 @@ async function connect(url) {
   let nextId = 0;
   const pending = new Map();
   const waiting = new Map();
+  ws.onclose = () => {
+    for (const { reject } of pending.values()) reject(new Error("Chromium closed the connection"));
+    pending.clear();
+  };
   ws.onmessage = ({ data }) => {
     const msg = JSON.parse(data);
     if (msg.id !== undefined) {
