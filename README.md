@@ -71,6 +71,7 @@ services:
       - "8788:8788"                 # open http://localhost:8788
     environment:
       SPOKES_VIEW_SERVERS: "Home=http://spokes:8787"
+      SPOKES_VIEW_AUTH: "off"       # no sign-in: private network only
     depends_on:
       - spokes
     restart: unless-stopped
@@ -88,6 +89,7 @@ docker compose up -d
 ```sh
 docker run -d --name spokes-view -p 8788:8788 \
   -e SPOKES_VIEW_SERVERS="Home=http://192.168.1.10:8787" \
+  -e SPOKES_VIEW_AUTH=off \
   ghcr.io/brandonnorsworthy/spokes-view:0.17.0
 ```
 
@@ -97,7 +99,7 @@ Then open **http://localhost:8788**.
 
 **How it connects:** your browser talks only to Spokes View. Spokes View's backend calls Spokes' read-only `/api` server to server, so Spokes needs no changes, and its URLs never reach the browser. List several servers (home, a test copy) and pick one in the sidebar.
 
-> No auth. Anyone who can reach the port can read every configured tree. Keep it on your LAN or a private network (Tailscale).
+> `SPOKES_VIEW_AUTH=off` means no sign-in: anyone who can reach the port can read every configured tree, so keep that to your LAN or a private network (Tailscale). To reach it from anywhere, leave it out and set the Google sign-in settings below: one Google account is let in, everyone else is refused.
 
 ## Using it with Spokes
 
@@ -110,6 +112,11 @@ Spokes is the memory; Spokes View is the window. If you want a visual of what yo
 | `SPOKES_VIEW_SERVERS` | *(required)* | Spokes servers to offer, `Name=URL` pairs separated by commas, in picker order: `Home=http://192.168.1.10:8787,Test=http://127.0.0.1:18787` |
 | `SPOKES_VIEW_BIND` | `0.0.0.0:8788` in the image (`127.0.0.1:8788` outside it) | Listen address |
 | `SPOKES_VIEW_LOG` | `info` | `error`, `warn`, `info`, `debug` or `trace` |
+| `SPOKES_VIEW_AUTH` | *(unset)* | `off` runs without sign-in. Without it, the five settings below are required, and the app refuses to start on a partial set |
+| `SPOKES_VIEW_PUBLIC_URL` | *(sign-in)* | The https address visitors use, e.g. `https://spokes.example.com`. Add `<it>/auth/google/callback` to the Google OAuth client's redirect URIs |
+| `SPOKES_VIEW_GOOGLE_CLIENT_ID`, `SPOKES_VIEW_GOOGLE_CLIENT_SECRET` | *(sign-in)* | The Google OAuth client |
+| `SPOKES_VIEW_ALLOWED_EMAIL` | *(sign-in)* | The one Google account that may sign in |
+| `SPOKES_VIEW_SESSION_KEY` | *(sign-in)* | `openssl rand -base64 32`; signs the 30-day session cookie |
 
 If a Spokes server sets `SPOKES_ALLOWED_HOSTS`, the host in its URL here must be in that list. More in [`docs/reference.md`](docs/reference.md).
 
@@ -121,7 +128,7 @@ If a Spokes server sets `SPOKES_ALLOWED_HOSTS`, the host in its URL here must be
 | Replay | Play a branch's history back with each change glowing | ✅ Done |
 | Phase 1 | Find things: search and jump ✅, ID search ✅; other filters and deep links | 🚧 Current |
 | Phase 2 | Mobile-first redesign: tab bar, boards on a phone, details sheet, Isolate, Tracked | ✅ Done |
-| Phase 3 | Authentication, so it can be reached beyond the LAN | Not started |
+| Phase 3 | Authentication, so it can be reached beyond the LAN: Google sign-in for one account ✅; sign out and a refusal page | 🚧 Current |
 | Phase 4 | View other trees with the same API shape | Not started |
 
 ## More

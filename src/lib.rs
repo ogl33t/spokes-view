@@ -2,10 +2,12 @@
 //!
 //! One axum service: it serves the page (the React build in `web/dist`, embedded into
 //! the binary) and the page's JSON API (`api.rs`), which calls the configured Spokes
-//! servers' `/api` server to server.
+//! servers' `/api` server to server. Unless `SPOKES_VIEW_AUTH=off`, Google sign-in
+//! (`auth`) sits in front of both.
 
 pub mod api;
 pub mod assets;
+pub mod auth;
 pub mod config;
 pub mod upstream;
 
@@ -14,20 +16,33 @@ use std::time::Instant;
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::get;
 
+use crate::auth::Auth;
+use crate::auth::google::GoogleEndpoints;
 use crate::config::Config;
 
-/// The whole app: `/health`, `/api/...` and the page.
+/// The whole app: `/health`, `/api/...` and the page, behind Google sign-in unless
+/// the configuration turns it off.
 pub fn app(config: &Config) -> anyhow::Result<Router> {
+    app_with_google(config, GoogleEndpoints::google())
+}
+
+/// [`app`] with Google's endpoints named (tests run a stand-in for Google).
+pub fn app_with_google(config: &Config, google: GoogleEndpoints) -> anyhow::Result<Router> {
     let state = api::AppState::new(config)?;
-    Ok(Router::new()
+    let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
         .nest("/api", api::router(state))
-        .merge(assets::router())
+        .merge(assets::router());
+    let routes = match &config.auth {
+        Auth::Off => routes,
+        Auth::Google(settings) => auth::guard(routes, settings, google)?,
+    };
+    Ok(routes
         .layer(middleware::from_fn(security_headers))
         .layer(middleware::from_fn(log_request)))
 }
@@ -44,15 +59,27 @@ pub async fn serve(
     Ok(())
 }
 
+/// What the request log shows of a URL: the path and query, but only the path under
+/// `/auth/`, where the query carries Google's one-time code.
+fn logged_uri(uri: &Uri) -> &str {
+    if uri.path().starts_with("/auth/") {
+        uri.path()
+    } else {
+        uri.path_and_query().map_or(uri.path(), |pq| pq.as_str())
+    }
+}
+
 /// One line per request: method, path and query, status, time taken.
 async fn log_request(req: Request, next: Next) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
+    let is_health = uri.path() == "/health";
+    let uri = logged_uri(&uri);
     let start = Instant::now();
     let res = next.run(req).await;
     let status = res.status().as_u16();
     let ms = start.elapsed().as_secs_f64() * 1000.0;
-    if uri.path() == "/health" {
+    if is_health {
         tracing::debug!(%method, uri = %uri, status, ms = format_args!("{ms:.1}"), "request");
     } else {
         tracing::info!(%method, uri = %uri, status, ms = format_args!("{ms:.1}"), "request");
@@ -82,4 +109,21 @@ async fn security_headers(req: Request, next: Next) -> Response {
     );
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_request_log_never_shows_the_sign_in_code() {
+        let callback: Uri = "/auth/google/callback?state=st&code=one-time-code"
+            .parse()
+            .unwrap();
+        assert_eq!(logged_uri(&callback), "/auth/google/callback");
+        let page: Uri = "/?server=Home&kanban=12".parse().unwrap();
+        assert_eq!(logged_uri(&page), "/?server=Home&kanban=12");
+        let health: Uri = "/health".parse().unwrap();
+        assert_eq!(logged_uri(&health), "/health");
+    }
 }

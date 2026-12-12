@@ -262,6 +262,7 @@ async fn start() -> Env {
     let config = Config {
         bind: "127.0.0.1:0".parse().unwrap(),
         servers,
+        auth: spokes_view::auth::Auth::Off,
     };
     let app = spokes_view::app(&config).unwrap();
     let addr = spawn(app).await;

@@ -15,7 +15,7 @@ browser ──(page + /api/servers/{name}/...)──▶ spokes-view :8788 ──
 - One Rust binary, front-end embedded. Distroless image, runs as uid 65532, no volume, no database, no state.
 - The browser sends only a server **name**. The backend maps it to a URL from `SPOKES_VIEW_SERVERS`, so URLs never reach the browser and the backend never fetches a URL the browser supplied.
 - Spokes refuses browser requests (anything with an `Origin` header), which is why the backend calls it server to server. Spokes needs **no** config change for Spokes View.
-- No auth. Anyone who can reach the port can read every configured tree.
+- Google sign-in guards the page and `/api`: one allowed Google account, a signed 30-day session cookie, nothing stored. It is on when the five sign-in settings are set (section 3). With `SPOKES_VIEW_AUTH=off` there is no sign-in and anyone who can reach the port can read every configured tree. With neither, it refuses to start.
 
 ## 2. Set it up for a human
 
@@ -35,6 +35,7 @@ services:
     ports: ["8788:8788"]
     environment:
       SPOKES_VIEW_SERVERS: "Home=http://spokes:8787"   # the service name, on the compose network
+      SPOKES_VIEW_AUTH: "off"                          # no sign-in: private network only
     depends_on: [spokes]
     restart: unless-stopped
 volumes:
@@ -46,6 +47,7 @@ volumes:
 ```sh
 docker run -d --name spokes-view -p 8788:8788 \
   -e SPOKES_VIEW_SERVERS="Home=http://<spokes-host-ip>:<spokes-port>" \
+  -e SPOKES_VIEW_AUTH=off \
   ghcr.io/brandonnorsworthy/spokes-view:0.17.0
 ```
 
@@ -53,7 +55,7 @@ docker run -d --name spokes-view -p 8788:8788 \
 
 ```sh
 cd web && npm ci && npm run build && cd ..
-SPOKES_VIEW_SERVERS="Dev=http://127.0.0.1:8787" cargo run --release   # http://127.0.0.1:8788
+SPOKES_VIEW_SERVERS="Dev=http://127.0.0.1:8787" SPOKES_VIEW_AUTH=off cargo run --release   # http://127.0.0.1:8788
 ```
 
 **Verify, in this order:**
@@ -72,6 +74,11 @@ curl -s http://localhost:8788/api/servers     # {"servers":[{"name":"Home","stat
 | `SPOKES_VIEW_SERVERS` | required | `Name=URL` pairs, comma-separated, in picker order. Name: ≤40 chars of letters, digits, space, `-`, `_`, `.`, unique ignoring case. URL: `http`/`https`, no user info, query or fragment; a path prefix is allowed. A bad list stops startup with a message naming the entry |
 | `SPOKES_VIEW_BIND` | `127.0.0.1:8788` (image: `0.0.0.0:8788`) | Listen address |
 | `SPOKES_VIEW_LOG` | `info` | `error`, `warn`, `info` (one line per request), `debug`, `trace` |
+| `SPOKES_VIEW_PUBLIC_URL` | sign-in | The https address visitors use (only the site's address, no path). `<it>/auth/google/callback` must be an authorized redirect URI of the Google OAuth client |
+| `SPOKES_VIEW_GOOGLE_CLIENT_ID`, `SPOKES_VIEW_GOOGLE_CLIENT_SECRET` | sign-in | The Google OAuth client |
+| `SPOKES_VIEW_ALLOWED_EMAIL` | sign-in | The one Google account that may sign in |
+| `SPOKES_VIEW_SESSION_KEY` | sign-in | `openssl rand -base64 32`; signs the cookies, and changing it signs everyone out |
+| `SPOKES_VIEW_AUTH` | unset | `off` = no sign-in. Only value; cannot be combined with the sign-in settings |
 
 Ports: the container listens on `8788`; map any host port to it. Spokes' container port is `8787`.
 
@@ -114,6 +121,11 @@ To get a node onto the Tracked page, call Spokes MCP `update {"id": "SPOKE-42", 
 | Symptom / `code` | Cause | Fix |
 | --- | --- | --- |
 | Startup exits: `SPOKES_VIEW_SERVERS is not set` / `is invalid` | Missing or malformed list | Set `Name=URL[,Name=URL]`; the message names the bad entry |
+| Startup exits: `Google sign-in is not configured` / `only partly configured` | No sign-in settings and no `SPOKES_VIEW_AUTH=off`, or only some of the five | For a private network set `SPOKES_VIEW_AUTH=off`; for a public address set all five sign-in settings (the message names the missing ones) |
+| Startup exits: `SPOKES_VIEW_SESSION_KEY ...` / `SPOKES_VIEW_PUBLIC_URL is invalid` | The key is not base64 of 32+ bytes, or the URL is not an https address without a path | `openssl rand -base64 32`; `https://<host>` |
+| `unauthorized` (401) | No session (sign-in is on) | Open the page in a browser and sign in with the allowed Google account; `curl` and scripts get 401 from `/api` by design |
+| Google shows `redirect_uri_mismatch` | The callback is not registered | Add `<SPOKES_VIEW_PUBLIC_URL>/auth/google/callback` to the OAuth client's authorized redirect URIs |
+| The browser keeps returning to Google | Cookies are not kept: the page is not opened at `SPOKES_VIEW_PUBLIC_URL` over https | Open it at that address; the cookies are `Secure` and bound to that host |
 | `unreachable` (502) | No connection or a timeout (3 s connect, 15 s total) | Most often a `localhost` URL inside a container, which points at the container itself. Use the compose service name (`http://spokes:8787`) or the host's LAN IP, and check the port mapping and firewall |
 | `too_old` (502) | Spokes older than 0.2.0 (no `/api`) | Upgrade Spokes |
 | `history_unsupported` / `search_unsupported` (502) | Spokes older than 0.4.0 / 0.5.0 | Upgrade Spokes; the rest still works |
@@ -126,7 +138,8 @@ To get a node onto the Tracked page, call Spokes MCP `update {"id": "SPOKE-42", 
 
 ## 7. Rules for agents
 
-- Never expose Spokes View to the internet: there's no auth.
+- Never expose Spokes View to the internet with `SPOKES_VIEW_AUTH=off`. Behind a public address it must have the five sign-in settings.
+- Never put the client secret or the session key in a compose file, an image or a commit; pass them from the deploy tool's environment.
 - Don't change Spokes' config for Spokes View. It needs none, except adding a host to `SPOKES_ALLOWED_HOSTS` when that is set.
 - To change data, use the Spokes MCP tools; Spokes View only reads.
 - When you give the user a link, use the URL forms above (e.g. `http://<host>:8788/?server=Home&kanban=42`).

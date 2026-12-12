@@ -13,7 +13,7 @@
 //!
 //! Errors are `{"error": "...", "code": "..."}` with `code` one of `bad_request`,
 //! `unknown_server`, `not_found`, `unreachable`, `too_old`, `history_unsupported`, `tracked_unsupported`,
-//! `search_unsupported`, `upstream_error`.
+//! `search_unsupported`, `upstream_error`, and `unauthorized` (401, from the sign-in guard).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -87,6 +87,19 @@ pub fn router(state: AppState) -> Router {
 /// The JSON 404 for an unknown path under `/api`.
 pub fn not_found() -> Response {
     ApiError::new(StatusCode::NOT_FOUND, "not_found", "no such endpoint").into_response()
+}
+
+/// The JSON 401 for an API call without a session; the page reloads into sign-in.
+pub fn unauthorized() -> Response {
+    let mut res = ApiError::new(
+        StatusCode::UNAUTHORIZED,
+        "unauthorized",
+        "sign in to see this tree",
+    )
+    .into_response();
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
 }
 
 /// `{"error", "code"}` with a status.

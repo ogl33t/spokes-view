@@ -3,6 +3,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use spokes_view::auth::Auth;
 use spokes_view::config::{self, Config};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
@@ -51,6 +52,15 @@ async fn run() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let names: Vec<&str> = config.servers.iter().map(|s| s.name.as_str()).collect();
+    match &config.auth {
+        Auth::Google(settings) => {
+            tracing::info!(public_url = %settings.public_url, "Google sign-in is on");
+        }
+        Auth::Off => tracing::warn!(
+            "sign-in is off (SPOKES_VIEW_AUTH=off): anyone who can reach this port can read \
+             every configured tree"
+        ),
+    }
     tracing::info!(bind = %config.bind, servers = ?names, "spokes-view listening");
     spokes_view::serve(listener, &config, shutdown_signal()).await?;
     tracing::info!("spokes-view stopped");

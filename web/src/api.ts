@@ -8,6 +8,7 @@ import type {
   TrackedResponse,
   TreeResponse,
 } from "./types";
+import { reloadIntoSignIn } from "./signIn";
 
 /** An error from the backend (or the network), with the backend's error code. */
 export class ApiError extends Error {
@@ -68,6 +69,15 @@ async function getJson<T>(
     throw new ApiError("network", 0, "cannot reach the spokes-view service");
   }
   if (res.status === 304) return { data: null, etag };
+  if (res.status === 401) {
+    // The session has ended: the reloaded page is sent through sign-in and back here.
+    const reloading = reloadIntoSignIn();
+    throw new ApiError(
+      "unauthorized",
+      401,
+      reloading ? "Signing in again…" : "Your sign-in has ended. Reload the page to sign in.",
+    );
+  }
   if (!res.ok) throw await toError(res);
   return { data: (await res.json()) as T, etag: res.headers.get("ETag") };
 }

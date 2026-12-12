@@ -6,10 +6,14 @@
 //!   sends a name; the URLs never leave the backend.
 //! - `SPOKES_VIEW_BIND`: listen address, default `127.0.0.1:8788`.
 //! - `SPOKES_VIEW_LOG`: log level (read in `main.rs`).
+//! - The sign-in settings (`auth/settings.rs`): all five of them, or
+//!   `SPOKES_VIEW_AUTH=off`.
 
 use std::net::SocketAddr;
 
 use reqwest::Url;
+
+use crate::auth::Auth;
 
 /// Default listen address (the image sets `0.0.0.0:8788`).
 pub const DEFAULT_BIND: &str = "127.0.0.1:8788";
@@ -31,6 +35,8 @@ pub struct Server {
 pub struct Config {
     pub bind: SocketAddr,
     pub servers: Vec<Server>,
+    /// Who may see the viewer: one Google account, or anyone (`SPOKES_VIEW_AUTH=off`).
+    pub auth: Auth,
 }
 
 impl Config {
@@ -50,7 +56,12 @@ impl Config {
                  SPOKES_VIEW_SERVERS=\"Home=http://192.168.5.100:10050,Dev=http://127.0.0.1:8787\""
             ),
         };
-        Ok(Config { bind, servers })
+        let auth = Auth::from_vars(&get)?;
+        Ok(Config {
+            bind,
+            servers,
+            auth,
+        })
     }
 }
 
@@ -218,11 +229,17 @@ mod tests {
             "{e}"
         );
 
-        let c = Config::from_vars(vars(&[("SPOKES_VIEW_SERVERS", "A=http://x:1")])).unwrap();
+        let c = Config::from_vars(vars(&[
+            ("SPOKES_VIEW_SERVERS", "A=http://x:1"),
+            ("SPOKES_VIEW_AUTH", "off"),
+        ]))
+        .unwrap();
         assert_eq!(c.bind.to_string(), DEFAULT_BIND);
+        assert!(matches!(c.auth, Auth::Off));
         let c = Config::from_vars(vars(&[
             ("SPOKES_VIEW_SERVERS", "A=http://x:1"),
             ("SPOKES_VIEW_BIND", "0.0.0.0:9000"),
+            ("SPOKES_VIEW_AUTH", "off"),
         ]))
         .unwrap();
         assert_eq!(c.bind.to_string(), "0.0.0.0:9000");
@@ -233,5 +250,21 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(e.contains("SPOKES_VIEW_BIND"), "{e}");
+    }
+
+    #[test]
+    fn config_refuses_to_start_without_a_sign_in_decision() {
+        // Servers alone are not enough: sign-in must be configured or turned off.
+        let e = Config::from_vars(vars(&[("SPOKES_VIEW_SERVERS", "A=http://x:1")]))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("Google sign-in is not configured"), "{e}");
+        let e = Config::from_vars(vars(&[
+            ("SPOKES_VIEW_SERVERS", "A=http://x:1"),
+            ("SPOKES_VIEW_GOOGLE_CLIENT_ID", "id"),
+        ]))
+        .unwrap_err()
+        .to_string();
+        assert!(e.contains("only partly configured"), "{e}");
     }
 }

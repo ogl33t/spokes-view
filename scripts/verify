@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# scripts/verify [base-url]
+#
+# The repo's one end-to-end check. Every slice adds its acceptance check here.
+#
+#   scripts/verify                       build, launch locally, check, clean up
+#   scripts/verify http://kdev3:10060    check a deployed viewer without signing in
+#
+# Locally it runs the real binary three ways: with SPOKES_VIEW_AUTH=off (the page
+# and API are open), with stub Google sign-in settings (the guard is on), and with
+# missing settings (it must refuse to start). Against a URL it runs the guard
+# checks only; the address Google must send the browser back to is
+# VERIFY_PUBLIC_URL (default https://spokes.ogl33t.com).
+#
+# Needs bash, curl, and for the local run cargo and npm. Local ports: VERIFY_PORT
+# (default 8791) and the one after it.
+
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+
+failures=0
+pids=()
+tmp="$(mktemp -d)"
+
+cleanup() {
+  for pid in "${pids[@]:-}"; do
+    [ -n "$pid" ] && kill "$pid" 2>/dev/null
+  done
+  wait 2>/dev/null
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+pass() { printf '  ok    %s\n' "$1"; }
+fail() {
+  printf '  FAIL  %s\n' "$1"
+  failures=$((failures + 1))
+}
+
+# check "<what>" <actual> <expected>
+check() {
+  if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: expected '$3', got '$2'"; fi
+}
+
+# contains "<what>" <haystack> <needle>
+contains() {
+  case "$2" in
+    *"$3"*) pass "$1" ;;
+    *) fail "$1: '$3' not found in '$2'" ;;
+  esac
+}
+
+# fetch <url>: status in $status, headers (lower-cased names) in $headers, body in $body.
+fetch() {
+  status="$(curl -sS -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' --max-time 20 "$@")" || status="000"
+  headers="$(tr -d '\r' <"$tmp/headers" 2>/dev/null)"
+  body="$(cat "$tmp/body" 2>/dev/null)"
+}
+
+# header <name>: the value of a response header from the last fetch.
+header() {
+  printf '%s\n' "$headers" | awk -v name="$1" 'BEGIN { IGNORECASE = 1 }
+    { i = index($0, ":"); if (i && tolower(substr($0, 1, i - 1)) == tolower(name)) { v = substr($0, i + 1); sub(/^ +/, "", v); print v; exit } }'
+}
+
+urldecode() {
+  local s="${1//+/ }"
+  printf '%b' "${s//%/\\x}"
+}
+
+# query_param <url> <name>: the decoded value of a query parameter.
+query_param() {
+  local query="${1#*\?}" pair
+  local IFS='&'
+  for pair in $query; do
+    if [ "${pair%%=*}" = "$2" ]; then
+      urldecode "${pair#*=}"
+      return
+    fi
+  done
+}
+
+# The paths that must answer without a session, with the right types.
+check_public_paths() {
+  local base="$1" path type
+  fetch "$base/health"
+  check "/health is 200" "$status" "200"
+  check "/health says ok" "$body" "ok"
+  while read -r path type; do
+    fetch "$base$path"
+    check "$path is 200 without a session" "$status" "200"
+    check "$path is $type" "$(header content-type)" "$type"
+  done <<'PATHS'
+/favicon.svg image/svg+xml
+/favicon-32.png image/png
+/apple-touch-icon.png image/png
+/icon-192.png image/png
+/icon-512.png image/png
+/icon-maskable-512.png image/png
+/manifest.webmanifest application/manifest+json
+PATHS
+}
+
+# SPOKE-885: Google sign-in guards the viewer. <base> is checked without signing in;
+# <public> is the address Google must send the browser back to.
+check_guarded() {
+  local base="$1" public="$2" location cookie
+  echo "Sign-in guard at $base (public address $public)"
+  check_public_paths "$base"
+
+  fetch "$base/?server=Home&kanban=1"
+  check "a page without a session redirects" "$status" "302"
+  location="$(header location)"
+  contains "the redirect goes to Google" "$location" "https://accounts.google.com/o/oauth2/v2/auth?"
+  check "Google is told to come back to the callback" \
+    "$(query_param "$location" redirect_uri)" "$public/auth/google/callback"
+  check "the sign-in asks for a code" "$(query_param "$location" response_type)" "code"
+  check "the sign-in uses PKCE S256" "$(query_param "$location" code_challenge_method)" "S256"
+  check "the sign-in carries a 43-character state" "$(query_param "$location" state | wc -c | tr -d ' ')" "43"
+  cookie="$(header set-cookie)"
+  contains "the pending sign-in is a __Host- cookie" "$cookie" "__Host-spokes-view-signin="
+  contains "the cookie is HttpOnly" "$cookie" "HttpOnly"
+  contains "the cookie is Secure" "$cookie" "Secure"
+  contains "the cookie is SameSite=Lax" "$cookie" "SameSite=Lax"
+
+  fetch "$base/api/servers"
+  check "/api/servers without a session is 401" "$status" "401"
+  contains "the 401 is JSON with code unauthorized" "$body" '"code":"unauthorized"'
+  check "the 401 does not redirect" "$(header location)" ""
+
+  fetch -H "Cookie: __Host-spokes-view-session=forged.cookie" "$base/api/servers"
+  check "a forged session cookie is 401" "$status" "401"
+
+  fetch "$base/auth/google/callback?state=made-up&code=made-up"
+  check "a callback this browser did not begin is 400" "$status" "400"
+  check "it sets no session" "$(printf '%s' "$headers" | grep -ci '__Host-spokes-view-session=')" "0"
+}
+
+# With SPOKES_VIEW_AUTH=off the page and the API are open (local development).
+check_open() {
+  local base="$1" asset
+  echo "Sign-in off at $base"
+  check_public_paths "$base"
+
+  fetch "$base/"
+  check "the page is 200" "$status" "200"
+  contains "the page is HTML" "$(header content-type)" "text/html"
+  check "the page sets no cookie" "$(header set-cookie)" ""
+  asset="$(printf '%s' "$body" | grep -o '/assets/[A-Za-z0-9._-]*\.js' | head -n 1)"
+  if [ -n "$asset" ]; then
+    fetch "$base$asset"
+    check "$asset is 200" "$status" "200"
+    contains "$asset is JavaScript" "$(header content-type)" "text/javascript"
+  else
+    fail "the page names no /assets/*.js file"
+  fi
+
+  fetch "$base/api/servers"
+  check "/api/servers is 200" "$status" "200"
+  contains "/api/servers lists the stub server" "$body" '"name":"Stub"'
+}
+
+# launch <port> <log> VAR=value...: starts the binary and waits for /health.
+launch() {
+  local port="$1" log="$2"
+  shift 2
+  env -i PATH="$PATH" HOME="$HOME" SPOKES_VIEW_BIND="127.0.0.1:$port" \
+    SPOKES_VIEW_SERVERS="Stub=http://127.0.0.1:9" "$@" \
+    target/debug/spokes-view >"$log" 2>&1 &
+  pids+=("$!")
+  local tries=0
+  until curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/health" 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 50 ] || ! kill -0 "${pids[${#pids[@]} - 1]}" 2>/dev/null; then
+      echo "spokes-view did not start on port $port:"
+      cat "$log"
+      exit 1
+    fi
+    sleep 0.2
+  done
+}
+
+# refuses "<what>" "<message>" VAR=value...: the binary must exit non-zero saying <message>.
+refuses() {
+  local what="$1" message="$2" out code
+  shift 2
+  out="$(env -i PATH="$PATH" HOME="$HOME" SPOKES_VIEW_BIND="127.0.0.1:1" \
+    SPOKES_VIEW_SERVERS="Stub=http://127.0.0.1:9" "$@" target/debug/spokes-view 2>&1)"
+  code=$?
+  if [ "$code" -ne 0 ]; then pass "$what: refuses to start"; else fail "$what: started"; fi
+  contains "$what: says why" "$out" "$message"
+}
+
+# 32 bytes of base64, the shape `openssl rand -base64 32` gives. Not a real key.
+STUB_KEY="c3Bva2VzLXZpZXctdmVyaWZ5LXN0dWIta2V5LTMyYnk="
+
+verify_local() {
+  local port="${VERIFY_PORT:-8791}"
+  local guarded_port=$((port + 1))
+  local public="https://spokes.example.test"
+
+  echo "Building"
+  if [ ! -d web/node_modules ]; then (cd web && npm ci) || exit 1; fi
+  (cd web && npm run build >"$tmp/web-build.log" 2>&1) || { cat "$tmp/web-build.log"; exit 1; }
+  cargo build --locked --quiet || exit 1
+
+  launch "$port" "$tmp/open.log" SPOKES_VIEW_AUTH=off
+  check_open "http://127.0.0.1:$port"
+
+  launch "$guarded_port" "$tmp/guarded.log" \
+    SPOKES_VIEW_PUBLIC_URL="$public" \
+    SPOKES_VIEW_GOOGLE_CLIENT_ID="verify.apps.googleusercontent.com" \
+    SPOKES_VIEW_GOOGLE_CLIENT_SECRET="verify-secret" \
+    SPOKES_VIEW_ALLOWED_EMAIL="owner@example.test" \
+    SPOKES_VIEW_SESSION_KEY="$STUB_KEY"
+  check_guarded "http://127.0.0.1:$guarded_port" "$public"
+  check "the log never shows the callback's query" "$(grep -c 'made-up' "$tmp/guarded.log")" "0"
+
+  echo "Startup refusals"
+  refuses "no sign-in settings" "Google sign-in is not configured"
+  refuses "partial sign-in settings" "only partly configured; also set SPOKES_VIEW_SESSION_KEY" \
+    SPOKES_VIEW_PUBLIC_URL="$public" \
+    SPOKES_VIEW_GOOGLE_CLIENT_ID="verify.apps.googleusercontent.com" \
+    SPOKES_VIEW_GOOGLE_CLIENT_SECRET="verify-secret" \
+    SPOKES_VIEW_ALLOWED_EMAIL="owner@example.test"
+  refuses "a short session key" "SPOKES_VIEW_SESSION_KEY decodes to 5 bytes" \
+    SPOKES_VIEW_PUBLIC_URL="$public" \
+    SPOKES_VIEW_GOOGLE_CLIENT_ID="verify.apps.googleusercontent.com" \
+    SPOKES_VIEW_GOOGLE_CLIENT_SECRET="verify-secret" \
+    SPOKES_VIEW_ALLOWED_EMAIL="owner@example.test" \
+    SPOKES_VIEW_SESSION_KEY="c2hvcnQ="
+  refuses "sign-in settings with SPOKES_VIEW_AUTH=off" "together with Google sign-in settings" \
+    SPOKES_VIEW_AUTH=off SPOKES_VIEW_SESSION_KEY="$STUB_KEY"
+}
+
+if [ "$#" -gt 1 ]; then
+  echo "usage: scripts/verify [base-url]" >&2
+  exit 2
+fi
+
+if [ "$#" -eq 1 ]; then
+  check_guarded "${1%/}" "${VERIFY_PUBLIC_URL:-https://spokes.ogl33t.com}"
+else
+  verify_local
+fi
+
+echo
+if [ "$failures" -eq 0 ]; then
+  echo "verify: all checks passed"
+else
+  echo "verify: $failures check(s) failed"
+  exit 1
+fi

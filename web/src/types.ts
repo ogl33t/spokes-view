@@ -165,6 +165,7 @@ export type ErrorCode =
   | "search_unsupported"
   | "tracked_unsupported"
   | "upstream_error"
+  | "unauthorized"
   | "network";
 
 /** One node in Spokes 0.15.0's `/api/tracked`: a node marked tracked through MCP. */

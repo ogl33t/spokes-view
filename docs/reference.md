@@ -21,7 +21,8 @@ The full detail behind the [README](../README.md): every feature, how the backen
 - **Tracked:** nodes marked tracked through MCP (Spokes 0.15.0+) are listed with their progress. Ones with work still open come first; finished ones go to the bottom.
 - **Live enough:** a refresh button and a cheap automatic refresh (ETag/304) that keeps the view, expanded branches and selection.
 - **Always read-only:** the viewer never changes the tree. Every edit goes through Spokes' MCP tools.
-- **Later:** authentication, and viewing other trees with the same shape (such as a future Preferences MCP).
+- **Google sign-in:** the viewer signs its visitor in with Google and lets in one allowed account, for 30 days at a time. See [Sign-in](#sign-in).
+- **Later:** viewing other trees with the same shape (such as a future Preferences MCP).
 
 
 ## How it works
@@ -33,8 +34,19 @@ browser --(page, /api/servers/{name}/...)--> spokes-view --(GET /api/tree, /api/
 - One Rust (axum, tokio) binary. The React front-end (`web/`) is built by Vite and embedded into the binary, so the image is one file.
 - Fonts are self-hosted and embedded with the rest of the front-end: Atkinson Hyperlegible Next for text and Martian Mono for ids, counts and times (both OFL, through Fontsource). Nothing is fetched from a third-party origin.
 - Browsers cannot call Spokes directly (Spokes refuses any request with an `Origin` header), so the backend calls it server to server. The browser only ever sends a server **name**; the URLs live in the configuration and never reach the browser, and the backend never fetches a URL the browser supplied.
-- No database and no state: everything comes from Spokes on demand.
-- **No auth.** Anyone who can reach the port can read every configured tree. Run it on the LAN or a private Tailscale network only.
+- No database and no state: everything comes from Spokes on demand, and the session is a signed cookie.
+- **Google sign-in** guards the page and `/api` (see [Sign-in](#sign-in)). With `SPOKES_VIEW_AUTH=off` there is none: anyone who can reach the port can read every configured tree, so keep that to local development or a private network.
+
+### Sign-in
+
+The backend signs the visitor in with Google itself (the OAuth authorization-code flow with PKCE and a state value) and stores nothing: no database, no session table.
+
+- **Without a session**, a page request is redirected straight to Google (there is no login page of the viewer's own) and comes back to the page it asked for. `/api` answers `401` with `{"error", "code": "unauthorized"}`; the page then reloads itself, which sends it through sign-in and back to the same address.
+- **Public without a session**, because they hold no tree data and iOS and Chrome fetch icons without cookies: `/health`, the hashed files under `/assets/`, `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-*.png`, `manifest.webmanifest`, and Google's way back, `/auth/google/callback`.
+- **The callback** (`/auth/google/callback`) checks that the `state` is the one this browser began with, trades Google's code for an ID token at Google's token endpoint (over TLS, with the client secret and the PKCE verifier), and accepts it only when it was issued by Google for this client and this sign-in, has not expired, says `email_verified` and names the allowed email (compared without case). The token's signature is not checked, which OpenID Connect allows for a token taken straight from the token endpoint (Core 3.1.3.7). Anything else is refused in plain text: `400` for a sign-in that did not start in this browser or took longer than 10 minutes, `403` for a cancelled sign-in, a refused code or any other account, `502` when Google cannot be reached.
+- **The session** is the cookie `__Host-spokes-view-session`: the email and an expiry 30 days ahead, signed with HMAC-SHA256 under `SPOKES_VIEW_SESSION_KEY`. `HttpOnly`, `Secure`, `SameSite=Lax`. A forged or expired cookie, or one for an email that is no longer the allowed one, is refused. Changing the key signs everyone out. The sign-in under way (state, nonce, PKCE verifier, the page to return to) rides in a second signed cookie, `__Host-spokes-view-signin`, for 10 minutes.
+- **Fail closed:** the five sign-in settings are all set, or none is and `SPOKES_VIEW_AUTH=off` says so. Anything else stops startup, so a deploy that loses its secrets never serves the tree openly.
+- The request log leaves the query string off `/auth/` paths, because the callback's carries Google's one-time code.
 
 ### The page's API
 
@@ -54,6 +66,7 @@ Every parameter is checked before anything goes upstream: `root` (the history ro
 | `bad_request` | 400 | A parameter failed validation |
 | `unknown_server` | 404 | No server with that name is configured |
 | `not_found` | 404 | The node is not in that tree (or an unknown endpoint) |
+| `unauthorized` | 401 | No session, or one that is forged, expired or for another email (only with sign-in on). The page reloads into sign-in |
 | `unreachable` | 502 | No connection, or a timeout |
 | `too_old` | 502 | `/health` answers but `/api` does not: "this Spokes server is older than 0.2.0 and has no read API" |
 | `history_unsupported` | 502 | The history route only: Spokes answered "no such endpoint", so it is older than 0.4.0 |
@@ -94,9 +107,11 @@ Needs the Rust toolchain (`~/.cargo/bin`) and Node 26 / npm.
 
 ```sh
 cd web && npm ci && npm run build && cd ..
-SPOKES_VIEW_SERVERS="Dev=http://127.0.0.1:8787" cargo run --release
+SPOKES_VIEW_SERVERS="Dev=http://127.0.0.1:8787" SPOKES_VIEW_AUTH=off cargo run --release
 # open http://127.0.0.1:8788
 ```
+
+`SPOKES_VIEW_AUTH=off` runs it without sign-in; without it (and without the sign-in settings) the app refuses to start.
 
 The release binary embeds `web/dist` at compile time, so build the front-end first. A debug build (`cargo run`) reads `web/dist` from disk instead, so `npm run build` is picked up without recompiling. For front-end work, `npm run dev` in `web/` serves the page with hot reload and proxies `/api` to a backend on `127.0.0.1:8788`.
 
@@ -109,6 +124,13 @@ Environment variables only (see `.env.example`):
 | `SPOKES_VIEW_SERVERS` | (required) | The Spokes servers to offer, `Name=URL` pairs separated by commas, in picker order, e.g. `Home=http://192.168.5.100:10050,Dev=http://127.0.0.1:8787`. Names: up to 40 letters, digits, spaces, `-`, `_`, `.`, unique ignoring case. URLs: `http`/`https`, no user info, query or fragment; a path prefix is allowed. A malformed list stops startup with a message naming the bad entry |
 | `SPOKES_VIEW_BIND` | `127.0.0.1:8788` (image: `0.0.0.0:8788`) | Listen address |
 | `SPOKES_VIEW_LOG` | `info` | `error`, `warn`, `info` (one line per request, including `status=304`), `debug` or `trace` |
+| `SPOKES_VIEW_PUBLIC_URL` | (sign-in) | The https address visitors use, e.g. `https://spokes.example.com`: only the site's address, no path. Google sends the browser back to `<that>/auth/google/callback`, which must be among the OAuth client's authorized redirect URIs |
+| `SPOKES_VIEW_GOOGLE_CLIENT_ID`, `SPOKES_VIEW_GOOGLE_CLIENT_SECRET` | (sign-in) | The Google OAuth client (type "Web application") |
+| `SPOKES_VIEW_ALLOWED_EMAIL` | (sign-in) | The one Google account that may sign in (compared without case) |
+| `SPOKES_VIEW_SESSION_KEY` | (sign-in) | Standard base64 of at least 32 random bytes (`openssl rand -base64 32`); signs the cookies. Changing it signs everyone out |
+| `SPOKES_VIEW_AUTH` | unset | `off` runs without sign-in (local development, a private network). It is the only value, and it cannot be combined with the sign-in settings |
+
+Sign-in is all or nothing: set the five sign-in settings together, or none of them with `SPOKES_VIEW_AUTH=off`. A partial set, no set without `SPOKES_VIEW_AUTH=off`, a public URL that is not an https address, or a key that is not base64 of 32 bytes or more stops startup with a message that says which.
 
 The Spokes servers need no change: spokes-view sends no `Origin`. If a server sets `SPOKES_ALLOWED_HOSTS`, the `Host` spokes-view sends (the one in its URL) must be in that list.
 
@@ -117,8 +139,11 @@ The Spokes servers need no change: spokes-view sends no `Origin`. If a server se
 ```sh
 docker build -t spokes-view:dev .
 docker run -d --name spokes-view -p 8788:8788 \
-  -e SPOKES_VIEW_SERVERS="Home=http://192.168.5.100:10050" spokes-view:dev
+  -e SPOKES_VIEW_SERVERS="Home=http://192.168.5.100:10050" \
+  -e SPOKES_VIEW_AUTH=off spokes-view:dev
 ```
+
+That runs without sign-in. Behind a public address, leave `SPOKES_VIEW_AUTH` out and pass the five sign-in settings instead (the secrets from the deploy tool's environment, never from a committed file).
 
 The image is distroless (no shell), runs as uid 65532, has no volume (no state) and a `HEALTHCHECK` that runs `spokes-view healthcheck` (probes `/health` on `SPOKES_VIEW_BIND`). Ports and the server list are chosen by whoever deploys it (the compose file in `stacks/`), not by this repo.
 
@@ -148,6 +173,10 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
+`scripts/verify` is the end-to-end check: with no argument it builds the app and runs the real binary with sign-in off (page and API open), with stub sign-in settings (the guard: public paths, the redirect to Google, the API's 401) and with missing or contradictory settings (it must refuse to start); `scripts/verify <url>` runs the guard checks against a deployed viewer without signing in (`VERIFY_PUBLIC_URL` names the address Google must return to, default `https://spokes.ogl33t.com`).
+
+`tests/auth.rs` starts the real service with sign-in on against a stand-in for Google's token endpoint and checks: public paths need no cookie, `/api` without one is 401 JSON, a page goes to Google with PKCE and a signed pending cookie, a full sign-in returns to the page asked for and its session opens the API, and that a state mismatch, a missing, forged or expired pending cookie, another account, an unverified email, a token for another sign-in, a cancelled sign-in, a refused code, an unreachable Google, and forged, expired or foreign session cookies are all refused. Unit tests cover the cookie signing, the settings (partial, none, `SPOKES_VIEW_AUTH`, the key, the public URL) and the ID token claims.
+
 `tests/proxy.rs` starts the real service on a random port against stub Spokes servers (a 0.2.0 with `/api`, a 0.1.0 with only `/health`, and a dead address) and checks: the server list and its states (with no URLs leaked), tree pass-through with canonical parameters, 304 pass-through, that a browser's `Origin` is never forwarded, node detail and not-found, unknown server names (no upstream call), unreachable and too-old servers, and that every bad parameter is refused before any upstream call. The search route is checked the same way: canonical upstream parameters with the query percent-encoded, 304 pass-through, no `Origin` forwarded, unknown scope, `search_unsupported` from an older Spokes, and every bad parameter refused before any upstream call (including `offset` and `match`), and that `offset` and `match` are forwarded only when sent. Unit tests cover config parsing, id/depth/boolean parsing, percent-encoding and gzip negotiation. The front-end tests cover replay (moves, claims, recurrence, the closed filter, the last step equalling the live tree, step grouping and glow kinds), the radial layout (spacing on every ring, wedges, thousands of nodes, cycles), merging slices, finding the branches to load on the way to a search result, and date and time formatting.
 
 ## CI and releases
@@ -165,11 +194,18 @@ Release process: push to `main`, wait for green, then tag that commit `vX.Y.Z` w
 | --- | --- |
 | `src/main.rs` | Process entry: logging, signals, the `healthcheck` subcommand |
 | `src/config.rs` | Environment variables, the server list parser |
-| `src/lib.rs` | The axum app: `/health`, `/api`, the page; request log; security headers (CSP `'self'` only) |
+| `src/lib.rs` | The axum app: `/health`, `/api`, the page, the sign-in guard; request log; security headers (CSP `'self'` only) |
+| `src/auth/mod.rs` | The sign-in guard (public paths, 401 for `/api`, redirect for pages) and the Google callback |
+| `src/auth/settings.rs` | The sign-in settings and the all-or-`off` rule |
+| `src/auth/session.rs` | The signed session and pending sign-in cookies, the return-path check |
+| `src/auth/google.rs`, `src/auth/pkce.rs` | The authorization URL, the code exchange and ID token claims; random tokens and the PKCE challenge |
 | `src/api.rs` | The page's API: validation, server lookup, pass-through, errors |
 | `src/upstream.rs` | Calls to Spokes: timeouts, too-old and unreachable detection, the probe |
 | `src/assets.rs` | The embedded `web/dist` |
 | `tests/proxy.rs` | Integration tests against stub Spokes servers |
+| `tests/auth.rs` | Integration tests of sign-in against a stand-in for Google |
+| `scripts/verify` | The end-to-end check, local or against a deployed viewer |
+| `web/src/signIn.ts` | Reloads the page into sign-in when the API answers 401 |
 | `web/src/App.tsx` | State: server picker, slices, expansion, refresh, detail |
 | `web/src/Graph.tsx` | The SVG graph: nodes, edges, labels, pan/zoom/fit, click-to-focus, keyboard |
 | `web/src/focus.ts` | Click-to-focus maths: target view (turn, centre, zoom), animation path, label flipping under a turn |
