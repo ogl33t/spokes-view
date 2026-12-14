@@ -4,13 +4,16 @@
 # The repo's one end-to-end check. Every slice adds its acceptance check here.
 #
 #   scripts/verify                       build, launch locally, check, clean up
-#   scripts/verify http://kdev3:10060    check a deployed viewer without signing in
+#   scripts/verify https://spokes.ogl33t.com   check the deployed viewer without signing in
 #
 # Locally it runs the real binary three ways: with SPOKES_VIEW_AUTH=off (the page
 # and API are open), with stub Google sign-in settings (the guard is on), and with
 # missing settings (it must refuse to start). Against a URL it runs the guard
 # checks only; the address Google must send the browser back to is
-# VERIFY_PUBLIC_URL (default https://spokes.ogl33t.com).
+# VERIFY_PUBLIC_URL (default https://spokes.ogl33t.com). A deployed run also checks
+# the cutover: the Spokes MCP path on the same host refuses a caller without
+# credentials, and the old LAN address VERIFY_CLOSED_URL (default
+# http://kdev3:10060; empty skips it) no longer answers.
 #
 # Needs bash, curl, and for the local run cargo, npm and openssl. Local ports: VERIFY_PORT
 # (default 8791) and the one after it.
@@ -192,6 +195,28 @@ check_guarded() {
   check_sign_out "$base"
 }
 
+# SPOKE-887: the viewer is reached only through the tunnel, and the tunnel's Spokes
+# MCP path stays closed now that Cloudflare Access no longer covers the viewer.
+check_cutover() {
+  local base="$1" closed="$2"
+  echo "Cutover at $base"
+  fetch -X POST -H "Content-Type: application/json" \
+    -H "Accept: application/json, text/event-stream" \
+    --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$base/mcp"
+  case "$status" in
+    401 | 403) pass "/mcp without credentials is refused ($status)" ;;
+    *) fail "/mcp without credentials: expected 401 or 403, got $status" ;;
+  esac
+
+  if [ -n "$closed" ] && [ "${closed%/}" != "$base" ]; then
+    if curl -sS -o /dev/null --max-time 5 "$closed/health" 2>/dev/null; then
+      fail "$closed still answers"
+    else
+      pass "$closed no longer answers"
+    fi
+  fi
+}
+
 # With SPOKES_VIEW_AUTH=off the page and the API are open (local development).
 check_open() {
   local base="$1" asset
@@ -313,6 +338,7 @@ fi
 
 if [ "$#" -eq 1 ]; then
   check_guarded "${1%/}" "${VERIFY_PUBLIC_URL:-https://spokes.ogl33t.com}"
+  check_cutover "${1%/}" "${VERIFY_CLOSED_URL-http://kdev3:10060}"
 else
   verify_local
 fi
