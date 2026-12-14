@@ -37,3 +37,15 @@ export function reloadIntoSignIn(now: number = Date.now()): boolean {
   window.location.reload();
   return true;
 }
+
+/**
+ * The browser can bring a page back from memory (Back after Sign out), tree and
+ * all, without asking the server. Ask again then: `check` is any guarded request,
+ * whose 401 reloads into sign-in.
+ */
+export function recheckWhenRestored(target: EventTarget, check: () => Promise<unknown>): void {
+  target.addEventListener("pageshow", (event) => {
+    // The request reports a lost session itself; any other failure changes nothing.
+    if ((event as PageTransitionEvent).persisted) void check().catch(() => undefined);
+  });
+}

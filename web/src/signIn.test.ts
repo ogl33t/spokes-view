@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, listServers } from "./api";
-import { RELOAD_GAP_MS, reloadIntoSignIn, shouldReload } from "./signIn";
+import { recheckWhenRestored, RELOAD_GAP_MS, reloadIntoSignIn, shouldReload } from "./signIn";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -92,5 +92,27 @@ describe("sign-in reload", () => {
     expect(shouldReload(0, RELOAD_GAP_MS + 1)).toBe(true);
     expect(shouldReload(0, RELOAD_GAP_MS)).toBe(false);
     expect(shouldReload(100, 200)).toBe(false);
+  });
+});
+
+describe("a page restored from the back/forward cache", () => {
+  const show = (target: EventTarget, persisted: boolean) =>
+    target.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+
+  it("reloads into sign-in when the session has ended meanwhile", async () => {
+    const browser = stubBrowser();
+    stubFetch(401, { error: "sign in", code: "unauthorized" });
+    const target = new EventTarget();
+    recheckWhenRestored(target, listServers);
+    show(target, true);
+    await vi.waitFor(() => expect(browser.reloads()).toBe(1));
+  });
+
+  it("asks nothing on an ordinary load", () => {
+    const check = vi.fn(() => Promise.resolve());
+    const target = new EventTarget();
+    recheckWhenRestored(target, check);
+    show(target, false);
+    expect(check).not.toHaveBeenCalled();
   });
 });

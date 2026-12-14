@@ -1,10 +1,12 @@
 import { StrictMode, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import { fetchSignedInEmail } from "./api";
 import { App } from "./App";
 import { backlogRootFrom } from "./backlog";
 import { BacklogApp } from "./BacklogApp";
 import { kanbanRootFrom } from "./kanban";
 import { KanbanApp } from "./KanbanApp";
+import { recheckWhenRestored } from "./signIn";
 import { isTrackedPage } from "./tracked";
 import { TrackedApp } from "./TrackedApp";
 import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
@@ -32,4 +34,5 @@ function page(search: string): ReactElement {
   return <App />;
 }
 
+recheckWhenRestored(window, fetchSignedInEmail);
 createRoot(el).render(<StrictMode>{page(window.location.search)}</StrictMode>);
