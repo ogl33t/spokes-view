@@ -89,6 +89,12 @@ export function showParams(show: Shown): string {
   return `include_closed=${String(show.done)}&include_dropped=${String(show.dropped)}`;
 }
 
+/** Who is signed in; null when sign-in is off. */
+export async function fetchSignedInEmail(): Promise<string | null> {
+  const r = await getJson<{ email: string | null }>("/api/me", null);
+  return r.data?.email ?? null;
+}
+
 export async function listServers(): Promise<ServerEntry[]> {
   const r = await getJson<{ servers: ServerEntry[] }>("/api/servers", null);
   return r.data?.servers ?? [];

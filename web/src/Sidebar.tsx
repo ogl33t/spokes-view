@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { Account } from "./Account";
 import { BrandMark } from "./BrandMark";
 import { Icon, type IconName } from "./Icon";
 import type { Shown } from "./types";
@@ -261,6 +262,7 @@ export function Sidebar({
 
       <div className="side-foot">
         <ServerControls server={server} refresh={refresh} />
+        <Account />
       </div>
     </nav>
   );

@@ -128,7 +128,7 @@ If a Spokes server sets `SPOKES_ALLOWED_HOSTS`, the host in its URL here must be
 | Replay | Play a branch's history back with each change glowing | ✅ Done |
 | Phase 1 | Find things: search and jump ✅, ID search ✅; other filters and deep links | 🚧 Current |
 | Phase 2 | Mobile-first redesign: tab bar, boards on a phone, details sheet, Isolate, Tracked | ✅ Done |
-| Phase 3 | Authentication, so it can be reached beyond the LAN: Google sign-in for one account ✅; sign out and a refusal page | 🚧 Current |
+| Phase 3 | Authentication, so it can be reached beyond the LAN: Google sign-in for one account, sign out and a refusal page | ✅ Done |
 | Phase 4 | View other trees with the same API shape | Not started |
 
 ## More

@@ -15,7 +15,7 @@ browser ──(page + /api/servers/{name}/...)──▶ spokes-view :8788 ──
 - One Rust binary, front-end embedded. Distroless image, runs as uid 65532, no volume, no database, no state.
 - The browser sends only a server **name**. The backend maps it to a URL from `SPOKES_VIEW_SERVERS`, so URLs never reach the browser and the backend never fetches a URL the browser supplied.
 - Spokes refuses browser requests (anything with an `Origin` header), which is why the backend calls it server to server. Spokes needs **no** config change for Spokes View.
-- Google sign-in guards the page and `/api`: one allowed Google account, a signed 30-day session cookie, nothing stored. It is on when the five sign-in settings are set (section 3). With `SPOKES_VIEW_AUTH=off` there is no sign-in and anyone who can reach the port can read every configured tree. With neither, it refuses to start.
+- Google sign-in guards the page and `/api`: one allowed Google account, a signed 30-day session cookie, nothing stored; the sidebar shows who is signed in and has Sign out, and another account gets a page that says it is not allowed. It is on when the five sign-in settings are set (section 3). With `SPOKES_VIEW_AUTH=off` there is no sign-in and anyone who can reach the port can read every configured tree. With neither, it refuses to start.
 
 ## 2. Set it up for a human
 

@@ -4,12 +4,14 @@
 //! the page it asked for; `/api` answers 401 JSON (the page then reloads into
 //! sign-in). A few paths hold no tree data and stay public: `/health`, the hashed
 //! files under `/assets/`, the icons and the web manifest (iOS and Chrome fetch
-//! icons without cookies) and Google's way back, `/auth/google/callback`.
+//! icons without cookies), Google's way back (`/auth/google/callback`), signing
+//! out (`POST /auth/logout`) and the sign-in's own pages (`pages.rs`).
 //!
 //! Nothing is stored: the session and the sign-in under way are signed cookies
 //! (`session.rs`).
 
 pub mod google;
+mod pages;
 pub mod pkce;
 pub mod session;
 pub mod settings;
@@ -22,7 +24,7 @@ use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde::Deserialize;
 
 use self::google::{GoogleEndpoints, GoogleSignIn};
@@ -34,6 +36,10 @@ pub use self::settings::{Auth, SignInSettings};
 
 /// Where Google sends the browser back to.
 pub const CALLBACK_PATH: &str = "/auth/google/callback";
+/// Where the sidebar's Sign out form posts.
+pub const LOGOUT_PATH: &str = "/auth/logout";
+/// The page a sign-out lands on.
+pub const SIGNED_OUT_PATH: &str = "/auth/signed-out";
 
 /// Files in the site's root that hold no tree data.
 const PUBLIC_FILES: [&str; 5] = [
@@ -69,6 +75,9 @@ pub fn guard(
         .merge(
             Router::new()
                 .route(CALLBACK_PATH, get(callback))
+                .route(LOGOUT_PATH, post(logout))
+                .route(SIGNED_OUT_PATH, get(|| async { pages::signed_out() }))
+                .route(pages::STYLESHEET_PATH, get(pages::stylesheet))
                 .with_state(sign_in.clone()),
         )
         .layer(middleware::from_fn_with_state(sign_in, require_session)))
@@ -77,7 +86,13 @@ pub fn guard(
 /// Whether `path` is served without a session.
 pub fn is_public(path: &str) -> bool {
     PUBLIC_FILES.contains(&path)
-        || path == CALLBACK_PATH
+        || [
+            CALLBACK_PATH,
+            LOGOUT_PATH,
+            SIGNED_OUT_PATH,
+            pages::STYLESHEET_PATH,
+        ]
+        .contains(&path)
         || path.strip_prefix("/assets/").is_some_and(is_file_name)
         || path
             .strip_prefix("/icon-")
@@ -105,11 +120,16 @@ fn unix_now() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
-async fn require_session(State(sign_in): State<SignIn>, req: Request, next: Next) -> Response {
-    let path = req.uri().path();
-    if is_public(path) || sign_in.has_session(req.headers()) {
+async fn require_session(State(sign_in): State<SignIn>, mut req: Request, next: Next) -> Response {
+    if is_public(req.uri().path()) {
         return next.run(req).await;
     }
+    if let Some(session) = sign_in.session(req.headers()) {
+        // Handlers behind the guard can ask who is signed in.
+        req.extensions_mut().insert(session);
+        return next.run(req).await;
+    }
+    let path = req.uri().path();
     if is_api(path) {
         return crate::api::unauthorized();
     }
@@ -121,16 +141,16 @@ async fn require_session(State(sign_in): State<SignIn>, req: Request, next: Next
 }
 
 impl SignIn {
-    fn has_session(&self, headers: &HeaderMap) -> bool {
+    /// The session the request's cookie holds, when it is one to accept.
+    fn session(&self, headers: &HeaderMap) -> Option<Session> {
         let settings = &self.0.settings;
-        cookie_value(headers, SESSION_COOKIE).is_some_and(|cookie| {
+        cookie_value(headers, SESSION_COOKIE).and_then(|cookie| {
             Session::open(
                 &settings.session_key,
                 cookie,
                 &settings.allowed_email,
                 unix_now(),
             )
-            .is_some()
         })
     }
 
@@ -242,18 +262,17 @@ async fn callback(
             return SignIn::refuse(StatusCode::FORBIDDEN, "Google did not confirm the sign-in.");
         }
     };
+    // The path was checked when the sign-in began; check again before trusting it.
+    let return_to = session::safe_return_path(&pending.return_to).unwrap_or("/");
     if !same_email(&email, &settings.allowed_email) {
         tracing::info!("sign-in refused: not the allowed account");
-        return SignIn::refuse(
-            StatusCode::FORBIDDEN,
-            "This Google account is not allowed to use this viewer.",
-        );
+        let mut res = pages::not_allowed(&email, return_to);
+        set_header(&mut res, header::SET_COOKIE, &clear_cookie(SIGN_IN_COOKIE));
+        return res;
     }
 
     tracing::info!("sign-in succeeded: session issued");
     let session = Session::starting(&settings.allowed_email, now).seal(&settings.session_key);
-    // The path was checked when the sign-in began; check again before trusting it.
-    let return_to = session::safe_return_path(&pending.return_to).unwrap_or("/");
     let mut res = StatusCode::SEE_OTHER.into_response();
     set_header(&mut res, header::LOCATION, return_to);
     let cookies = res.headers_mut();
@@ -264,6 +283,24 @@ async fn callback(
         if let Ok(value) = HeaderValue::from_str(&cookie) {
             cookies.append(header::SET_COOKIE, value);
         }
+    }
+    no_store(res)
+}
+
+/// Ends the session in this browser. Refused when the browser says another site
+/// sent the request, so a page elsewhere cannot sign the visitor out.
+async fn logout(headers: HeaderMap) -> Response {
+    let from_elsewhere = headers
+        .get("sec-fetch-site")
+        .is_some_and(|site| site != "same-origin" && site != "none");
+    if from_elsewhere {
+        return plain(StatusCode::FORBIDDEN, "Sign out from the viewer itself.");
+    }
+    tracing::info!("signed out");
+    let mut res = StatusCode::SEE_OTHER.into_response();
+    set_header(&mut res, header::LOCATION, SIGNED_OUT_PATH);
+    for name in [SESSION_COOKIE, SIGN_IN_COOKIE] {
+        set_header(&mut res, header::SET_COOKIE, &clear_cookie(name));
     }
     no_store(res)
 }
@@ -308,6 +345,9 @@ mod tests {
             "/assets/index-BCBtwjar.js",
             "/assets/martian-mono-latin-wdth-normal-1TqSgyfh.woff2",
             "/auth/google/callback",
+            "/auth/logout",
+            "/auth/signed-out",
+            "/auth/page.css",
         ] {
             assert!(is_public(public), "{public}");
         }
@@ -331,6 +371,8 @@ mod tests {
             "/healthz",
             "/auth/google/callback/",
             "/auth/google",
+            "/auth/logout/",
+            "/api/me",
             "/favicon.ico",
         ] {
             assert!(!is_public(guarded), "{guarded}");

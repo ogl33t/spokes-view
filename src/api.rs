@@ -2,6 +2,7 @@
 //! sends, looks the server up by name in the configuration and passes the Spokes
 //! answer through (with its ETag, and a 304 when the browser's tag is still current).
 //!
+//! - `GET /api/me`: the signed-in email, or null when sign-in is off.
 //! - `GET /api/servers`: the configured names, each probed for status and version.
 //! - `GET /api/servers/{name}/tree?root=&depth=&include_closed=&include_dropped=`: a tree slice.
 //! - `GET /api/servers/{name}/nodes/{id}?include_closed=&include_dropped=`: one node with notes.
@@ -20,6 +21,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::Router;
+use axum::extract::Extension;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -27,6 +29,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::Serialize;
 
+use crate::auth::session::Session;
 use crate::config::{Config, Server};
 use crate::upstream::{self, Passthrough, UpstreamError};
 
@@ -67,6 +70,7 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .route("/me", get(me))
         .route("/servers", get(servers))
         .route("/servers/{name}/tree", get(tree))
         .route("/servers/{name}/nodes/{id}", get(node))
@@ -82,6 +86,16 @@ pub fn router(state: AppState) -> Router {
             )
         })
         .with_state(state)
+}
+
+/// Who is signed in: `{"email"}`, null when sign-in is off.
+async fn me(session: Option<Extension<Session>>) -> Response {
+    #[derive(Serialize)]
+    struct Me {
+        email: Option<String>,
+    }
+    let email = session.map(|Extension(session)| session.email);
+    ([(header::CACHE_CONTROL, "no-store")], Json(Me { email })).into_response()
 }
 
 /// The JSON 404 for an unknown path under `/api`.

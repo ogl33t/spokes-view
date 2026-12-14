@@ -6,6 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { Account } from "./Account";
 import { BottomSheet } from "./BottomSheet";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icon";
@@ -169,6 +170,7 @@ function SheetSections({
           Server
         </h3>
         <ServerControls server={sidebar.server} refresh={sidebar.refresh} />
+        <Account />
       </section>
     </>
   );

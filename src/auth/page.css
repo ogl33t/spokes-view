@@ -1,0 +1,66 @@
+/* The viewer's palette (web/src/styles.css): dark first, light when the OS asks. */
+:root {
+  --bg: #12141c;
+  --bg-2: #1a1d29;
+  --line: #2f3447;
+  --text: #e3e6f0;
+  --accent: #7aa2f7;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eceef4;
+    --bg-2: #fafbfd;
+    --line: #c6ccdb;
+    --text: #1f2335;
+    --accent: #3451b2;
+    color-scheme: light;
+  }
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 16px;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    16px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+main {
+  width: 100%;
+  max-width: 26rem;
+  box-sizing: border-box;
+  padding: 24px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.account {
+  overflow-wrap: anywhere;
+}
+
+.action {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}

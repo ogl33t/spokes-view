@@ -12,7 +12,7 @@
 # checks only; the address Google must send the browser back to is
 # VERIFY_PUBLIC_URL (default https://spokes.ogl33t.com).
 #
-# Needs bash, curl, and for the local run cargo and npm. Local ports: VERIFY_PORT
+# Needs bash, curl, and for the local run cargo, npm and openssl. Local ports: VERIFY_PORT
 # (default 8791) and the one after it.
 
 set -uo pipefail
@@ -102,6 +102,59 @@ check_public_paths() {
 PATHS
 }
 
+# SPOKE-888: signing out, and the pages the sign-in shows itself. None of it
+# needs a session.
+check_sign_out() {
+  local base="$1" cookies
+  fetch -X POST -H "Sec-Fetch-Site: same-origin" "$base/auth/logout"
+  check "signing out redirects" "$status" "303"
+  check "it goes to the signed-out page" "$(header location)" "/auth/signed-out"
+  cookies="$(printf '%s\n' "$headers" | grep -i '^set-cookie:')"
+  contains "it removes the session cookie" "$cookies" "__Host-spokes-view-session=; Path=/; Max-Age=0"
+
+  fetch -X POST -H "Sec-Fetch-Site: cross-site" "$base/auth/logout"
+  check "another site cannot sign the visitor out" "$status" "403"
+  check "it touches no cookie" "$(header set-cookie)" ""
+
+  fetch "$base/auth/signed-out"
+  check "the signed-out page is 200 without a session" "$status" "200"
+  contains "it says so" "$body" "You are signed out"
+  contains "it offers to sign in again" "$body" "Sign in again"
+
+  fetch "$base/auth/page.css"
+  check "the pages' stylesheet is 200 without a session" "$status" "200"
+  check "it is CSS" "$(header content-type)" "text/css; charset=utf-8"
+
+  fetch "$base/api/me"
+  check "/api/me without a session is 401" "$status" "401"
+}
+
+# session_cookie <email>: a session signed with STUB_KEY, as the app signs one.
+session_cookie() {
+  local payload tag hexkey
+  payload="$(printf '{"email":"%s","exp":%s}' "$1" "$(($(date +%s) + 600))" |
+    openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+  hexkey="$(printf '%s' "$STUB_KEY" | openssl base64 -d -A | od -An -v -tx1 | tr -d ' \n')"
+  tag="$(printf 'spokes-view session v1\n%s' "$payload" |
+    openssl dgst -sha256 -mac HMAC -macopt "hexkey:$hexkey" -binary |
+    openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+  printf '__Host-spokes-view-session=%s.%s' "$payload" "$tag"
+}
+
+# SPOKE-888, signed in (local run only: it needs the session key).
+check_signed_in() {
+  local base="$1" cookie
+  echo "Signed in at $base"
+  cookie="$(session_cookie owner@example.test)"
+  fetch -H "Cookie: $cookie" "$base/api/me"
+  check "/api/me with a session is 200" "$status" "200"
+  check "it names who is signed in" "$body" '{"email":"owner@example.test"}'
+  fetch -X POST -H "Cookie: $cookie" -H "Sec-Fetch-Site: same-origin" "$base/auth/logout"
+  check "signing out of a session redirects" "$status" "303"
+  contains "it removes that browser's cookie" "$(printf '%s' "$headers")" \
+    "__Host-spokes-view-session=; Path=/; Max-Age=0"
+}
+
 # SPOKE-885: Google sign-in guards the viewer. <base> is checked without signing in;
 # <public> is the address Google must send the browser back to.
 check_guarded() {
@@ -135,6 +188,8 @@ check_guarded() {
   fetch "$base/auth/google/callback?state=made-up&code=made-up"
   check "a callback this browser did not begin is 400" "$status" "400"
   check "it sets no session" "$(printf '%s' "$headers" | grep -ci '__Host-spokes-view-session=')" "0"
+
+  check_sign_out "$base"
 }
 
 # With SPOKES_VIEW_AUTH=off the page and the API are open (local development).
@@ -155,6 +210,10 @@ check_open() {
   else
     fail "the page names no /assets/*.js file"
   fi
+
+  fetch "$base/api/servers"
+  fetch "$base/api/me"
+  check "/api/me says nobody is signed in" "$body" '{"email":null}'
 
   fetch "$base/api/servers"
   check "/api/servers is 200" "$status" "200"
@@ -227,6 +286,7 @@ verify_local() {
     SPOKES_VIEW_ALLOWED_EMAIL="owner@example.test" \
     SPOKES_VIEW_SESSION_KEY="$STUB_KEY"
   check_guarded "http://127.0.0.1:$guarded_port" "$public"
+  check_signed_in "http://127.0.0.1:$guarded_port"
   check "the log never shows the callback's query" "$(grep -c 'made-up' "$tmp/guarded.log")" "0"
 
   echo "Startup refusals"

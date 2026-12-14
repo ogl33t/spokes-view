@@ -487,9 +487,127 @@ async fn any_other_google_account_is_refused() {
     assert!(set_cookie(&res, SESSION_COOKIE).is_none());
     assert_eq!(set_cookie(&res, SIGN_IN_COOKIE).as_deref(), Some(""));
     assert_eq!(env.exchanges(), 1);
+    assert_eq!(res.headers()["content-type"], "text/html; charset=utf-8");
+    assert_eq!(res.headers()["cache-control"], "no-store");
     let text = res.text().await.unwrap();
-    assert!(text.contains("not allowed"), "{text}");
-    assert!(!text.contains("someone.else"), "{text}");
+    assert!(text.contains("someone.else@example.com"), "{text}");
+    assert!(text.contains("is not allowed"), "{text}");
+    assert!(text.contains("Use another account"), "{text}");
+}
+
+#[tokio::test]
+async fn the_refusal_page_retries_the_page_asked_for_through_the_account_chooser() {
+    let env = start().await;
+    env.google.lock().unwrap().email = "\"<img>\"@example.com".into();
+    let begun = env.begin("/?server=Home&kanban=12").await;
+    let res = env
+        .callback(&begun, &format!("state={}&code=good-code", begun.state))
+        .await;
+    assert_eq!(res.status(), 403);
+    let text = res.text().await.unwrap();
+    // The address Google reports is text, never markup.
+    assert!(!text.contains("<img>"), "{text}");
+    assert!(
+        text.contains("&quot;&lt;img&gt;&quot;@example.com"),
+        "{text}"
+    );
+    assert!(
+        text.contains("href=\"/?server=Home&amp;kanban=12\""),
+        "{text}"
+    );
+    // Its link is a page without a session, so Google asks which account.
+    let res = env.get("/?server=Home&kanban=12").await;
+    assert_eq!(res.status(), 302);
+    assert!(location(&res).contains("prompt=select_account"));
+    // The pages' stylesheet needs no session.
+    let res = env.get("/auth/page.css").await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["content-type"], "text/css; charset=utf-8");
+}
+
+/// The `Cookie` header a browser would send after `res`, starting from `jar`.
+fn cookies_after(mut jar: HashMap<String, String>, res: &reqwest::Response) -> String {
+    for line in res.headers().get_all(SET_COOKIE) {
+        let line = line.to_str().unwrap();
+        let (name, rest) = line.split_once('=').unwrap();
+        if line.contains("Max-Age=0") {
+            jar.remove(name);
+        } else {
+            jar.insert(name.into(), rest.split(';').next().unwrap().into());
+        }
+    }
+    jar.iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+#[tokio::test]
+async fn signing_out_removes_the_session_cookie_and_the_api_is_401_again() {
+    let env = start().await;
+    let session = Session::starting(OWNER, now()).seal(&key());
+    assert_eq!(env.api_status(&session).await, 200);
+
+    let res = env
+        .http
+        .post(format!("{}/auth/logout", env.base))
+        .header(COOKIE, format!("{SESSION_COOKIE}={session}"))
+        .header("Sec-Fetch-Site", "same-origin")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 303);
+    assert_eq!(location(&res), "/auth/signed-out");
+    let line = set_cookie_line(&res, SESSION_COOKIE);
+    for attribute in ["Max-Age=0", "Path=/", "Secure", "HttpOnly"] {
+        assert!(line.contains(attribute), "{line}");
+    }
+    let jar = HashMap::from([(SESSION_COOKIE.to_string(), session)]);
+    let left = cookies_after(jar, &res);
+    assert_eq!(left, "");
+    assert_eq!(env.get_with("/api/servers", &left).await.status(), 401);
+    // And a later visit goes back through Google.
+    assert_eq!(env.get_with("/", &left).await.status(), 302);
+
+    let res = env.get("/auth/signed-out").await;
+    assert_eq!(res.status(), 200);
+    assert!(res.headers().get(SET_COOKIE).is_none());
+    let text = res.text().await.unwrap();
+    assert!(text.contains("You are signed out"), "{text}");
+}
+
+#[tokio::test]
+async fn another_site_cannot_sign_the_visitor_out() {
+    let env = start().await;
+    for site in ["cross-site", "same-site"] {
+        let res = env
+            .http
+            .post(format!("{}/auth/logout", env.base))
+            .header("Sec-Fetch-Site", site)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 403, "{site}");
+        assert!(res.headers().get(SET_COOKIE).is_none(), "{site}");
+    }
+    // Nor can a link: signing out is a POST.
+    let res = env.get("/auth/logout").await;
+    assert_eq!(res.status(), 405);
+    assert!(res.headers().get(SET_COOKIE).is_none());
+}
+
+#[tokio::test]
+async fn the_api_says_who_is_signed_in() {
+    let env = start().await;
+    assert_eq!(env.get("/api/me").await.status(), 401);
+    let session = Session::starting(OWNER, now()).seal(&key());
+    let res = env
+        .get_with("/api/me", &format!("{SESSION_COOKIE}={session}"))
+        .await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["cache-control"], "no-store");
+    let body: Value = serde_json::from_str(&res.text().await.unwrap()).unwrap();
+    assert_eq!(body, json!({ "email": OWNER }));
 }
 
 #[tokio::test]

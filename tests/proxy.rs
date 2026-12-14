@@ -314,6 +314,16 @@ async fn health_and_page() {
 }
 
 #[tokio::test]
+async fn nobody_is_signed_in_when_sign_in_is_off() {
+    let env = start().await;
+    let (status, body) = env.json("/api/me").await;
+    assert_eq!(status, 200);
+    assert_eq!(body, serde_json::json!({ "email": null }));
+    let res = env.get("/auth/signed-out").await;
+    assert_eq!(res.status(), 404);
+}
+
+#[tokio::test]
 async fn server_list_shows_each_state_without_urls() {
     let env = start().await;
     let (status, v) = env.json("/api/servers").await;
