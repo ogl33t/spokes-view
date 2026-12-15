@@ -1,8 +1,8 @@
 ---
-status: In progress
+status: Done
 spoke: SPOKE-389
 started: 2026-11-30
-finished:
+finished: 2026-11-30
 summary: Merge upstream brandonnorsworthy/spokes-view 0.15.0 into the ogl33t fork, keep the Workbench UI, port upstream's features (Tracked, Replay, full search, Show done/dropped, Source, spike, epic, filters in URL), adopt its nav icons, logo and phone search/filter pattern; 0.16.0.
 ---
 
