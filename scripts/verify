@@ -15,8 +15,14 @@
 # credentials, and the old LAN address VERIFY_CLOSED_URL (default
 # http://kdev3:10060; empty skips it) no longer answers.
 #
-# Needs bash, curl, and for the local run cargo, npm and openssl. Local ports: VERIFY_PORT
-# (default 8791) and the one after it.
+# SPOKE-1247: the backlog at phone width. Locally the open viewer reads a stub Spokes
+# (scripts/stub-spokes.py) and headless Chromium checks the rows at 390px and 1280px
+# (scripts/phone-rows.mjs). Against a URL, where the page needs Google sign-in, it builds
+# this checkout and checks the live site serves the same stylesheet, with the phone rows.
+#
+# Needs bash, curl, npm, and for the local run cargo, openssl, python3, node and a
+# Chromium: VERIFY_CHROME, else the newest Playwright Chromium, else chromium or
+# google-chrome on PATH. Local ports: VERIFY_PORT (default 8791) and the two after it.
 
 set -uo pipefail
 
@@ -245,6 +251,72 @@ check_open() {
   contains "/api/servers lists the stub server" "$body" '"name":"Stub"'
 }
 
+# SPOKE-1247: the phone backlog rows, rendered against the stub Spokes.
+check_phone_rows() {
+  local base="$1" chrome out
+  chrome="$(find_chrome)"
+  if [ -z "$chrome" ]; then
+    fail "no Chromium for the phone check: set VERIFY_CHROME"
+    return
+  fi
+  local code failed
+  out="$(node scripts/phone-rows.mjs "$base" "$chrome" 2>&1)"
+  code=$?
+  printf '%s\n' "$out"
+  failed="$(printf '%s\n' "$out" | grep -c '^  FAIL')"
+  failures=$((failures + failed))
+  if [ "$code" -ne 0 ] && [ "$failed" -eq 0 ]; then fail "the phone check exited $code"; fi
+}
+
+# SPOKE-1247, deployed: the live page needs a session, but its content-hashed assets do
+# not. A build of this checkout names the stylesheet the deployed build of it serves.
+check_phone_rows_live() {
+  local base="$1" css
+  echo "Phone backlog rows at $base (stylesheet)"
+  if [ ! -d web/node_modules ]; then (cd web && npm ci >"$tmp/npm-ci.log" 2>&1) || { cat "$tmp/npm-ci.log"; exit 1; }; fi
+  (cd web && npm run build >"$tmp/web-build.log" 2>&1) || { cat "$tmp/web-build.log"; exit 1; }
+  css="$(grep -o '/assets/index-[A-Za-z0-9_-]*\.css' web/dist/index.html | head -n 1)"
+  fetch "$base$css"
+  check "the live site serves this checkout's stylesheet $css" "$status" "200"
+  contains "it has the phone row gutter" "$body" ".row-gutter"
+  contains "it has the gutter ticks" "$body" ".tick.own"
+}
+
+# find_chrome: a Chromium binary for the phone check, or nothing.
+find_chrome() {
+  local c
+  if [ -n "${VERIFY_CHROME:-}" ]; then
+    printf '%s' "$VERIFY_CHROME"
+    return
+  fi
+  for c in $(ls -d "$HOME"/Library/Caches/ms-playwright/chromium-[0-9]* "$HOME"/.cache/ms-playwright/chromium-[0-9]* 2>/dev/null | sort -t- -k2 -n -r); do
+    for c in "$c/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
+      "$c/chrome-mac/Chromium.app/Contents/MacOS/Chromium" "$c/chrome-linux/chrome" "$c/chrome-linux64/chrome"; do
+      if [ -x "$c" ]; then
+        printf '%s' "$c"
+        return
+      fi
+    done
+  done
+  command -v chromium || command -v chromium-browser || command -v google-chrome || true
+}
+
+# stub_spokes <port>: starts scripts/stub-spokes.py and waits for /health.
+stub_spokes() {
+  local port="$1" tries=0
+  python3 -I scripts/stub-spokes.py "$port" >"$tmp/stub.log" 2>&1 &
+  pids+=("$!")
+  until curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/health" 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 50 ]; then
+      echo "the stub Spokes did not start on port $port:"
+      cat "$tmp/stub.log"
+      exit 1
+    fi
+    sleep 0.2
+  done
+}
+
 # launch <port> <log> VAR=value...: starts the binary and waits for /health.
 # The port must be free first, and the process started here must be the one that
 # answers: otherwise the checks would run against whatever already held the port.
@@ -294,6 +366,7 @@ STUB_KEY="c3Bva2VzLXZpZXctdmVyaWZ5LXN0dWIta2V5LTMyYnk="
 verify_local() {
   local port="${VERIFY_PORT:-8791}"
   local guarded_port=$((port + 1))
+  local stub_port=$((port + 2))
   local public="https://spokes.example.test"
 
   echo "Building"
@@ -301,8 +374,10 @@ verify_local() {
   (cd web && npm run build >"$tmp/web-build.log" 2>&1) || { cat "$tmp/web-build.log"; exit 1; }
   cargo build --locked --quiet || exit 1
 
-  launch "$port" "$tmp/open.log" SPOKES_VIEW_AUTH=off
+  stub_spokes "$stub_port"
+  launch "$port" "$tmp/open.log" SPOKES_VIEW_AUTH=off SPOKES_VIEW_SERVERS="Stub=http://127.0.0.1:$stub_port"
   check_open "http://127.0.0.1:$port"
+  check_phone_rows "http://127.0.0.1:$port"
 
   launch "$guarded_port" "$tmp/guarded.log" \
     SPOKES_VIEW_PUBLIC_URL="$public" \
@@ -339,6 +414,7 @@ fi
 if [ "$#" -eq 1 ]; then
   check_guarded "${1%/}" "${VERIFY_PUBLIC_URL:-https://spokes.ogl33t.com}"
   check_cutover "${1%/}" "${VERIFY_CLOSED_URL-http://kdev3:10060}"
+  check_phone_rows_live "${1%/}"
 else
   verify_local
 fi

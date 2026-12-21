@@ -94,6 +94,7 @@
   gap: 0.2rem;
   box-sizing: border-box;
   height: var(--ctl-h);
+  padding-left: calc(var(--depth) * var(--indent) + 0.4rem);
   border-bottom: 1px solid var(--line);
   border-left: 3px solid var(--row-accent);
   /* one 1px guide per indent level, drawn from --depth */
@@ -184,6 +185,14 @@
 .backlog .row-meta .mono {
   font-family: var(--font-mono);
 }
+/* the dot and title are one line on a phone; on a desktop they sit in the row itself */
+.backlog .row-head {
+  display: contents;
+}
+/* the depth ticks are the phone's indent */
+.backlog .row-gutter {
+  display: none;
+}
 
 @media (max-width: 760px) {
   .bl-crumbs {
@@ -212,10 +221,109 @@
     scrollbar-width: none;
   }
   .backlog {
-    padding: 0.4rem 0.4rem 1.5rem;
+    padding: 0 0 1.5rem;
   }
-  .backlog .row-meta .mono,
-  .backlog .row-meta .muted {
+
+  /* Two-line rows (SPOKE-1247): line 1 the status and whole title, line 2 SPOKE-N,
+     chips and markers. Depth is a stack of ticks in a fixed 22px gutter, so every
+     title starts at the same x; the ticks replace the status border and indent guides. */
+  .backlog .row {
+    position: relative;
+    height: auto;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px 12px 9px 6px;
+    border-left: none;
+    background-image: none;
+  }
+  .backlog .row-gutter {
+    flex: none;
+    width: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .backlog .row-ticks {
+    flex: 1;
+    display: flex;
+    gap: 2px;
+  }
+  .backlog .tick {
+    flex: none;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--rim);
+  }
+  .backlog .tick.own {
+    background: var(--row-accent);
+  }
+  .backlog .row.epic .tick.own {
+    background: var(--t-epic);
+  }
+  .backlog .row-depth {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 12px;
+    color: var(--muted);
+  }
+  .backlog .row-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 0;
+  }
+  .backlog .row-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  /* the dot takes the ring's 16px, so every title starts at the same x */
+  .backlog .row-head .status-dot {
+    margin: 4px calc((16px - 0.7rem) / 2) 0;
+  }
+  .backlog .row-head .bl-ring {
+    margin-top: 2px;
+  }
+  .backlog .row-title {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  .backlog .row-meta {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+    min-height: 18px;
+  }
+  /* room for the twisty, which sits at the end of line 2 */
+  .backlog .row.has-kids .row-meta {
+    padding-right: 36px;
+  }
+  .backlog .row-meta .mono {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .backlog .row-steps {
+    order: 1;
+  }
+  .backlog .row-due {
+    order: 2;
+  }
+  .backlog .row-meta .marker {
+    order: 3;
+  }
+  .backlog button.twisty {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 44px;
+    height: 36px;
+  }
+  .backlog span.twisty {
     display: none;
   }
 }

@@ -175,7 +175,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-`scripts/verify` is the end-to-end check: with no argument it builds the app and runs the real binary with sign-in off (page and API open), with stub sign-in settings (the guard: public paths, the redirect to Google, the API's 401) and with missing or contradictory settings (it must refuse to start); `scripts/verify <url>` runs the guard checks against a deployed viewer without signing in (`VERIFY_PUBLIC_URL` names the address Google must return to, default `https://spokes.ogl33t.com`).
+`scripts/verify` is the end-to-end check: with no argument it builds the app and runs the real binary with sign-in off (page and API open), with stub sign-in settings (the guard: public paths, the redirect to Google, the API's 401) and with missing or contradictory settings (it must refuse to start); `scripts/verify <url>` runs the guard checks against a deployed viewer without signing in (`VERIFY_PUBLIC_URL` names the address Google must return to, default `https://spokes.ogl33t.com`). It also checks the backlog at phone width: locally the open viewer reads a stub Spokes (`scripts/stub-spokes.py`) and headless Chromium (`scripts/phone-rows.mjs`; `VERIFY_CHROME`, else Playwright's Chromium) checks the rows at 390px and 1280px; against a URL it builds the checkout and checks the live site serves the same stylesheet.
 
 `tests/auth.rs` starts the real service with sign-in on against a stand-in for Google's token endpoint and checks: public paths need no cookie, `/api` without one is 401 JSON, a page goes to Google with PKCE and a signed pending cookie, a full sign-in returns to the page asked for and its session opens the API, and that signing out removes the session cookie (and another site cannot), that another account gets the refusal page and no session, that a state mismatch, a missing, forged or expired pending cookie, an unverified email, a token for another sign-in, a cancelled sign-in, a refused code, an unreachable Google, and forged, expired or foreign session cookies are all refused. Unit tests cover the cookie signing, the settings (partial, none, `SPOKES_VIEW_AUTH`, the key, the public URL) and the ID token claims.
 
@@ -208,6 +208,8 @@ Release process: push to `main`, wait for green, then tag that commit `vX.Y.Z` w
 | `tests/proxy.rs` | Integration tests against stub Spokes servers |
 | `tests/auth.rs` | Integration tests of sign-in against a stand-in for Google |
 | `scripts/verify` | The end-to-end check, local or against a deployed viewer |
+| `scripts/stub-spokes.py` | A fixed Spokes read API that `scripts/verify` points the viewer at |
+| `scripts/phone-rows.mjs` | `scripts/verify`'s phone backlog check in headless Chromium |
 | `web/src/Account.tsx` | Who is signed in and the Sign out button |
 | `web/src/signIn.ts` | Reloads the page into sign-in when the API answers 401 |
 | `web/src/App.tsx` | State: server picker, slices, expansion, refresh, detail |

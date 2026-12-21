@@ -39,6 +39,19 @@ export interface Row {
   hasRows: boolean;
 }
 
+/** The most depth ticks a phone row's 22px gutter draws before it prints the level instead. */
+export const MAX_DEPTH_TICKS = 5;
+
+/**
+ * The ticks a phone row draws for its depth: one per level (depth + 1), the row's own
+ * last. A row deeper than MAX_DEPTH_TICKS levels draws four and labels its level count,
+ * so the gutter never grows.
+ */
+export function depthTicks(depth: number): { ticks: number; label: number | null } {
+  const levels = depth + 1;
+  return levels <= MAX_DEPTH_TICKS ? { ticks: levels, label: null } : { ticks: 4, label: levels };
+}
+
 /**
  * Every node beneath the slice's root in tree order. Siblings under an ordered parent keep
  * Spokes' step order; other siblings go most pressing first, as on the kanban board.

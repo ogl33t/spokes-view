@@ -3,7 +3,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -13,22 +12,11 @@ import {
   isFiltering,
   NO_FILTER,
   visibleRows,
-  type Row,
   type RowFilter,
 } from "./backlog";
-import { branchProgress, DetailPanel } from "./DetailPanel";
-import {
-  dueText,
-  isEpic,
-  markers,
-  NODE_TYPES,
-  spokeId,
-  REFINEMENT_LABEL,
-  REFINEMENTS,
-  STATUS_LABEL,
-  TYPE_LABEL,
-  clock,
-} from "./format";
+import { DetailPanel } from "./DetailPanel";
+import { NODE_TYPES, spokeId, REFINEMENT_LABEL, REFINEMENTS, TYPE_LABEL, clock } from "./format";
+import { BacklogRow } from "./BacklogRow";
 import { FindBox } from "./FindBox";
 import type { MenuVia } from "./Graph";
 import { HeaderCrumbs } from "./HeaderCrumbs";
@@ -36,7 +24,7 @@ import { kanbanUrl } from "./kanban";
 import { trackedUrl } from "./tracked";
 import { nextOnlyKeep } from "./nextOnly";
 import { revealNode } from "./reveal";
-import { linkActions, NodeActions, useNodeMenu } from "./NodeActions";
+import { linkActions, NodeActions } from "./NodeActions";
 import { NotesReader } from "./NotesReader";
 import { Shell } from "./Shell";
 import type { SidebarArea } from "./Sidebar";
@@ -44,7 +32,6 @@ import { ROOT_ID } from "./treeStore";
 import type { SearchHit, Shown, ViewNode } from "./types";
 import { togglesForHit } from "./searchQuery";
 import { filterFrom, NODE_PARAM, replaceQuery, treeUrl, withFilter } from "./urlState";
-import { TypeRefinementChips } from "./TypeRefinementChips";
 import { useAreas } from "./useAreas";
 import { useSubtree } from "./useSubtree";
 
@@ -52,9 +39,6 @@ interface Props {
   server: string | null;
   rootId: number;
 }
-
-const RING_RADIUS = 6;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 /** Every node beneath `rootId` as an indented list, with collapsible branches and a filter. */
 export function BacklogApp({ server, rootId }: Props): ReactElement {
@@ -391,114 +375,6 @@ export function BacklogApp({ server, rootId }: Props): ReactElement {
       panel={panel}
       phoneTitle={rootNode?.title ?? "Backlog"}
     />
-  );
-}
-
-function BacklogRow({
-  row,
-  today,
-  open,
-  canToggle,
-  selected,
-  kids,
-  onToggle,
-  onOpen,
-  onMenu,
-}: {
-  row: Row;
-  today: string;
-  open: boolean;
-  canToggle: boolean;
-  selected: boolean;
-  kids: ViewNode[];
-  onToggle: (id: number) => void;
-  onOpen: (id: number) => void;
-  /** A long-press or right-click on the row, at a point in viewport pixels. */
-  onMenu: (x: number, y: number, via: MenuVia) => void;
-}): ReactElement {
-  const menu = useNodeMenu(onMenu);
-  const n = row.node;
-  const ms = markers(n, today);
-  const prio = n.effective_priority;
-  const due = dueText(n, today);
-  const progress = branchProgress(n, kids);
-  return (
-    <div
-      className={`row ${n.deferred ? "deferred" : ""} ${selected ? "selected" : ""} ${isEpic(n) ? "epic" : ""}`}
-      data-row-id={n.id}
-      data-node-id={n.id}
-      data-status={n.status}
-      style={{ paddingLeft: `${row.depth * 1.25 + 0.4}rem`, "--depth": row.depth } as CSSProperties}
-    >
-      {canToggle ? (
-        <button
-          type="button"
-          className="twisty"
-          aria-expanded={open}
-          aria-label={open ? `Collapse ${n.title}` : `Expand ${n.title}`}
-          onClick={() => onToggle(n.id)}
-        >
-          {open ? "▾" : "▸"}
-        </button>
-      ) : (
-        <span className="twisty" aria-hidden="true" />
-      )}
-      <button type="button" className="row-main" onClick={() => onOpen(n.id)} {...menu}>
-        {progress ? (
-          <ProgressRing done={progress.done} total={progress.total} />
-        ) : (
-          <span
-            className={`status-dot s-${n.status}`}
-            title={STATUS_LABEL[n.status]}
-            aria-label={STATUS_LABEL[n.status]}
-          />
-        )}
-        <span className="row-title">{n.title}</span>
-        <span className="row-meta">
-          <span className="mono">{spokeId(n.id)}</span>
-          {n.kind === "area" && <span className="chip">area</span>}
-          <TypeRefinementChips node={n} />
-          {prio !== null && (
-            <span className={`chip prio-chip p${prio}`} title={`Priority ${prio}`}>
-              P{prio}
-            </span>
-          )}
-          {due && <span className="muted">{due}</span>}
-          {n.progress && (
-            <span className="muted" title="Steps done">
-              {n.progress.done}/{n.progress.total}
-            </span>
-          )}
-          {ms.map((m) => (
-            <span key={m.key} className={`marker ${m.cls}`} title={m.title}>
-              {m.glyph}
-            </span>
-          ))}
-        </span>
-      </button>
-    </div>
-  );
-}
-
-function ProgressRing({ done, total }: { done: number; total: number }): ReactElement {
-  const frac = total > 0 ? Math.min(done / total, 1) : 0;
-  return (
-    <svg
-      className="bl-ring"
-      width="16"
-      height="16"
-      viewBox="-8 -8 16 16"
-      role="img"
-      aria-label={`${String(done)} of ${String(total)} done`}
-    >
-      <circle className="bl-ring-track" r={RING_RADIUS} />
-      <circle
-        className="bl-ring-arc"
-        r={RING_RADIUS}
-        transform="rotate(-90)"
-        strokeDasharray={`${String(frac * RING_LENGTH)} ${String(RING_LENGTH)}`}
-      />
-    </svg>
   );
 }
 
